@@ -11,6 +11,8 @@ import { CreateResourceButton } from '../components/CreateResourceButton'
 import { EditYamlButton } from '../components/EditYamlButton'
 import { DeleteResourceButton } from '../components/DeleteResourceButton'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
+import { ManagedByBadge } from '../components/ManagedByBadge'
 import { useCanWrite } from '../auth/useCanWrite'
 import { formatAge } from '../utils/format'
 import type { ConfigMap } from '../types/k8s'
@@ -44,7 +46,7 @@ export function ConfigMapsPage() {
           {data.map((cm) => (
             <Tr key={`${cm.namespace}/${cm.name}`} onClick={() => setSelected(cm)}
                 highlighted={selected?.name === cm.name && selected?.namespace === cm.namespace}>
-              <Td className="font-medium text-gray-900 dark:text-neutral-100">{cm.name}</Td>
+              <Td className="font-medium text-gray-900 dark:text-neutral-100">{cm.name}<ManagedByBadge managedBy={cm.managedBy} /></Td>
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{cm.namespace}</Td>}
               <Td className="text-gray-500 dark:text-neutral-400 tabular-nums">
                 {Object.keys(cm.data).length}
@@ -61,6 +63,7 @@ export function ConfigMapsPage() {
         {selected && ns && (
           <>
             <div className="pb-3">
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="ConfigMap" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}

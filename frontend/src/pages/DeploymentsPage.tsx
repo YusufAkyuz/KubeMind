@@ -15,6 +15,8 @@ import { DeploymentActions } from '../components/DeploymentActions'
 import { CreateResourceButton } from '../components/CreateResourceButton'
 import { ChangeEffectNotice } from '../components/ChangeEffectNotice'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
+import { ManagedByBadge } from '../components/ManagedByBadge'
 import type { Deployment } from '../types/k8s'
 
 const COLUMNS = [
@@ -77,7 +79,7 @@ export function DeploymentsPage() {
               onClick={() => setSelected(d)}
               highlighted={selected?.name === d.name && selected?.namespace === d.namespace}
             >
-              <Td className="font-medium text-gray-900 dark:text-neutral-100">{d.name}</Td>
+              <Td className="font-medium text-gray-900 dark:text-neutral-100">{d.name}<ManagedByBadge managedBy={d.managedBy} /></Td>
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{d.namespace}</Td>}
               <Td><StatusBadge status={replicaStatus(d)} /></Td>
               <Td className="tabular-nums text-gray-500 dark:text-neutral-400">{d.readyReplicas}/{d.desiredReplicas}</Td>
@@ -104,6 +106,7 @@ export function DeploymentsPage() {
                 clusterId={clusterId!}
                 resourceRef={`Deployment/${selected.namespace}/${selected.name}`}
               />
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="Deployment" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}

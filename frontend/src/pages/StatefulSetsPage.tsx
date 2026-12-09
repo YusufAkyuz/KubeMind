@@ -11,6 +11,8 @@ import { CreateResourceButton } from '../components/CreateResourceButton'
 import { StatefulSetActions } from '../components/StatefulSetActions'
 import { ChangeEffectNotice } from '../components/ChangeEffectNotice'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
+import { ManagedByBadge } from '../components/ManagedByBadge'
 import { useCanWrite } from '../auth/useCanWrite'
 import { formatAge } from '../utils/format'
 import type { StatefulSet } from '../types/k8s'
@@ -52,7 +54,7 @@ export function StatefulSetsPage() {
           {data.map((s) => (
             <Tr key={`${s.namespace}/${s.name}`} onClick={() => setSelected(s)}
                 highlighted={selected?.name === s.name && selected?.namespace === s.namespace}>
-              <Td className="font-medium text-gray-900 dark:text-neutral-100">{s.name}</Td>
+              <Td className="font-medium text-gray-900 dark:text-neutral-100">{s.name}<ManagedByBadge managedBy={s.managedBy} /></Td>
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{s.namespace}</Td>}
               <Td><StatusBadge status={status(s)} /></Td>
               <Td className="tabular-nums text-gray-500 dark:text-neutral-400">{s.readyReplicas}/{s.desiredReplicas}</Td>
@@ -74,6 +76,7 @@ export function StatefulSetsPage() {
                 clusterId={clusterId!}
                 resourceRef={`StatefulSet/${selected.namespace}/${selected.name}`}
               />
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="StatefulSet" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}

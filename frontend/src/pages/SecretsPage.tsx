@@ -11,6 +11,7 @@ import { CreateResourceButton } from '../components/CreateResourceButton'
 import { EditYamlButton } from '../components/EditYamlButton'
 import { DeleteResourceButton } from '../components/DeleteResourceButton'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
 import { useAuth } from '../auth/AuthContext'
 import { useCanWrite } from '../auth/useCanWrite'
 import { formatAge } from '../utils/format'
@@ -74,6 +75,7 @@ export function SecretsPage() {
         {selected && ns && (
           <>
             <div className="pb-3">
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="Secret" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}

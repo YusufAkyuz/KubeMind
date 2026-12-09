@@ -7,5 +7,7 @@ public record DaemonSetDto(
     int ready,
     int available,
     String image,
-    String creationTimestamp
+    String creationTimestamp,
+    /** Which tool owns this object, from its own markers — see ManagedBy; null when none. */
+    ManagedBy managedBy
 ) {}

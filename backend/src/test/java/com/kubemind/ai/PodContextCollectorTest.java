@@ -32,7 +32,7 @@ class PodContextCollectorTest {
         when(factory.getClient(0L)).thenReturn(client);
         metricsService = mock(MetricsService.class);
         when(metricsService.listNodeMetrics(0L)).thenReturn(List.of());
-        collector = new PodContextCollector(factory, metricsService);
+        collector = new PodContextCollector(factory, metricsService, new com.kubemind.gitops.GitOpsService(factory));
     }
 
     @Test

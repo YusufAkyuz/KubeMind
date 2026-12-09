@@ -28,9 +28,10 @@ export function StatefulSetActions({ clusterId, namespace, statefulSet, onAction
         resourceName={statefulSet.name}
         currentReplicas={statefulSet.desiredReplicas}
         readyReplicas={statefulSet.readyReplicas}
+        target={{ clusterId, ns: namespace, kind: 'StatefulSet', name: statefulSet.name }}
         onScaled={refresh}
       />
-      <RestartButton endpoint={`${base}/restart`} resourceName={statefulSet.name} onRestarted={refresh} />
+      <RestartButton endpoint={`${base}/restart`} resourceName={statefulSet.name} target={{ clusterId, ns: namespace, kind: 'StatefulSet', name: statefulSet.name }} onRestarted={refresh} />
       <EditYamlButton clusterId={clusterId} ns={namespace} kind="StatefulSet" name={statefulSet.name} onApplied={refresh} />
       <DeleteResourceButton clusterId={clusterId} ns={namespace} kind="StatefulSet" name={statefulSet.name} onDeleted={refresh} />
     </div>

@@ -11,6 +11,8 @@ import { CreateResourceButton } from '../components/CreateResourceButton'
 import { EditYamlButton } from '../components/EditYamlButton'
 import { DeleteResourceButton } from '../components/DeleteResourceButton'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
+import { ManagedByBadge } from '../components/ManagedByBadge'
 import { useCanWrite } from '../auth/useCanWrite'
 import { formatAge } from '../utils/format'
 import type { Ingress } from '../types/k8s'
@@ -47,7 +49,7 @@ export function IngressesPage() {
             return (
               <Tr key={`${ing.namespace}/${ing.name}`} onClick={() => setSelected(ing)}
                   highlighted={selected?.name === ing.name && selected?.namespace === ing.namespace}>
-                <Td className="font-medium text-gray-900 dark:text-neutral-100">{ing.name}</Td>
+                <Td className="font-medium text-gray-900 dark:text-neutral-100">{ing.name}<ManagedByBadge managedBy={ing.managedBy} /></Td>
                 {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{ing.namespace}</Td>}
                 <Td className="text-gray-500 dark:text-neutral-400">{ing.className ?? '—'}</Td>
                 <Td className="text-gray-600 dark:text-neutral-400 max-w-xs truncate">{hosts || '—'}</Td>
@@ -63,6 +65,7 @@ export function IngressesPage() {
         {selected && ns && (
           <>
             <div className="pb-3">
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="Ingress" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}

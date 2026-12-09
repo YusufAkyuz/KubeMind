@@ -10,5 +10,7 @@ public record ServiceDto(
     String clusterIP,
     List<String> ports,
     Map<String, String> selector,
-    String creationTimestamp
+    String creationTimestamp,
+    /** Which tool owns this object, from its own markers — see ManagedBy; null when none. */
+    ManagedBy managedBy
 ) {}

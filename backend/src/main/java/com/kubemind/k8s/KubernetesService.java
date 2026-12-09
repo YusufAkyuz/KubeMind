@@ -230,7 +230,7 @@ public class KubernetesService {
             status != null && status.getAvailableReplicas() != null ? status.getAvailableReplicas() : 0,
             strategy,
             image,
-            meta.getCreationTimestamp()
+            meta.getCreationTimestamp(), ManagedBy.fromMetadata(meta)
         );
     }
 
@@ -279,7 +279,7 @@ public class KubernetesService {
                 cm.getMetadata().getNamespace(),
                 cm.getData() != null ? cm.getData() : Map.of(),
                 cm.getBinaryData() != null ? cm.getBinaryData().size() : 0,
-                cm.getMetadata().getCreationTimestamp()))
+                cm.getMetadata().getCreationTimestamp(), ManagedBy.fromMetadata(cm.getMetadata())))
             .toList();
     }
 
@@ -315,7 +315,7 @@ public class KubernetesService {
                 firstImage(s.getSpec() != null && s.getSpec().getTemplate() != null
                     && s.getSpec().getTemplate().getSpec() != null
                     ? s.getSpec().getTemplate().getSpec().getContainers() : null),
-                s.getMetadata().getCreationTimestamp()))
+                s.getMetadata().getCreationTimestamp(), ManagedBy.fromMetadata(s.getMetadata())))
             .toList();
     }
 
@@ -337,7 +337,7 @@ public class KubernetesService {
                 firstImage(d.getSpec() != null && d.getSpec().getTemplate() != null
                     && d.getSpec().getTemplate().getSpec() != null
                     ? d.getSpec().getTemplate().getSpec().getContainers() : null),
-                d.getMetadata().getCreationTimestamp()))
+                d.getMetadata().getCreationTimestamp(), ManagedBy.fromMetadata(d.getMetadata())))
             .toList();
     }
 
@@ -384,7 +384,7 @@ public class KubernetesService {
                 ? spec.getTemplate().getSpec().getContainers() : null),
             status != null ? status.getStartTime() : null,
             status != null ? status.getCompletionTime() : null,
-            meta.getCreationTimestamp()
+            meta.getCreationTimestamp(), ManagedBy.fromMetadata(meta)
         );
     }
 
@@ -416,7 +416,7 @@ public class KubernetesService {
             status != null && status.getActive() != null ? status.getActive().size() : 0,
             firstImage(podSpec != null ? podSpec.getContainers() : null),
             status != null ? status.getLastScheduleTime() : null,
-            meta.getCreationTimestamp()
+            meta.getCreationTimestamp(), ManagedBy.fromMetadata(meta)
         );
     }
 
@@ -448,7 +448,7 @@ public class KubernetesService {
                     spec != null ? spec.getClusterIP() : null,
                     ports,
                     spec != null && spec.getSelector() != null ? spec.getSelector() : Map.of(),
-                    s.getMetadata().getCreationTimestamp());
+                    s.getMetadata().getCreationTimestamp(), ManagedBy.fromMetadata(s.getMetadata()));
             })
             .toList();
     }
@@ -482,7 +482,7 @@ public class KubernetesService {
                     ing.getMetadata().getNamespace(),
                     ing.getSpec() != null ? ing.getSpec().getIngressClassName() : null,
                     rules,
-                    ing.getMetadata().getCreationTimestamp());
+                    ing.getMetadata().getCreationTimestamp(), ManagedBy.fromMetadata(ing.getMetadata()));
             })
             .toList();
     }
@@ -680,7 +680,7 @@ public class KubernetesService {
             currentReplicas,
             currentCpu,
             targetCpu,
-            meta.getCreationTimestamp()
+            meta.getCreationTimestamp(), ManagedBy.fromMetadata(meta)
         );
     }
 

@@ -8,6 +8,8 @@ import { StatusBadge } from '../components/StatusBadge'
 import { DetailDrawer, DrawerRow, DrawerSection } from '../components/DetailDrawer'
 import { ErrorBanner, EmptyState } from '../components/ErrorBanner'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { HelmReleaseManagementCard } from '../components/ManagementCard'
+import { HelmReleaseChangeWarning } from '../components/ManagedChangeWarning'
 import { useToast } from '../components/Toast'
 import { useNamespacedList, noNamespaceMessage } from '../hooks/useNamespacedList'
 import { useAuth } from '../auth/AuthContext'
@@ -235,6 +237,7 @@ export function HelmReleasesPage() {
                     onClose={() => setSelected(null)}>
         {selected && (
           <>
+            <HelmReleaseManagementCard clusterId={clusterId!} namespace={selected.namespace} release={selected.name} />
             {canWrite && (
               <div className="pb-3 flex flex-wrap gap-2">
                 <button
@@ -384,6 +387,9 @@ export function HelmReleasesPage() {
                     )}
                   </div>
                 )}
+                {canWrite && detail.valuesEditable && !detail.masked && (
+                  <div className="mb-1.5"><HelmReleaseChangeWarning clusterId={clusterId!} ns={selected.namespace} release={selected.name} /></div>
+                )}
                 <textarea
                   value={editedValues}
                   onChange={(e) => setEditedValues(e.target.value)}
@@ -481,6 +487,7 @@ export function HelmReleasesPage() {
             chart <span className="font-mono">{chartUpdate?.currentVersion}</span> to{' '}
             <span className="font-mono">{chartUpdate?.latestVersion}</span>, keeping its current values.
             A new chart version can add, rename or remove resources — check its changelog first.
+            {selected && <div className="mt-3"><HelmReleaseChangeWarning clusterId={clusterId!} ns={selected.namespace} release={selected.name} /></div>}
           </>
         }
         confirmLabel="Upgrade chart"
@@ -498,6 +505,7 @@ export function HelmReleasesPage() {
             <span className="font-medium">{rollbackTo?.revision}</span> of{' '}
             <span className="font-mono font-medium text-gray-800 dark:text-neutral-200">{selected?.name}</span>.
             Whatever is running now will be replaced. History is kept — the rollback becomes a new revision.
+            {selected && <div className="mt-3"><HelmReleaseChangeWarning clusterId={clusterId!} ns={selected.namespace} release={selected.name} /></div>}
           </>
         }
         confirmLabel="Roll back"
@@ -513,6 +521,7 @@ export function HelmReleasesPage() {
           <>
             This will remove the Helm release <span className="font-mono font-medium text-gray-800 dark:text-neutral-200">{selected?.name}</span> and
             everything it deployed from namespace <span className="font-medium">{selected?.namespace}</span>.
+            {selected && <div className="mt-3"><HelmReleaseChangeWarning clusterId={clusterId!} ns={selected.namespace} release={selected.name} /></div>}
           </>
         }
         confirmLabel="Uninstall"

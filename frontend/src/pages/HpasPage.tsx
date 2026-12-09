@@ -10,6 +10,8 @@ import { useNamespacedList, noNamespaceMessage } from '../hooks/useNamespacedLis
 import { CreateResourceButton } from '../components/CreateResourceButton'
 import { HpaActions } from '../components/HpaActions'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
+import { ManagedByBadge } from '../components/ManagedByBadge'
 import { useCanWrite } from '../auth/useCanWrite'
 import { formatAge } from '../utils/format'
 import type { Hpa } from '../types/k8s'
@@ -58,7 +60,7 @@ export function HpasPage() {
           {data.map((h) => (
             <Tr key={`${h.namespace}/${h.name}`} onClick={() => setSelected(h)}
                 highlighted={selected?.name === h.name && selected?.namespace === h.namespace}>
-              <Td className="font-medium text-gray-900 dark:text-neutral-100">{h.name}</Td>
+              <Td className="font-medium text-gray-900 dark:text-neutral-100">{h.name}<ManagedByBadge managedBy={h.managedBy} /></Td>
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{h.namespace}</Td>}
               <Td><StatusBadge status={status(h)} /></Td>
               <Td className="font-mono text-xs text-gray-500 dark:text-neutral-400">{h.targetRef}</Td>
@@ -79,6 +81,7 @@ export function HpasPage() {
         {selected && ns && (
           <>
             <div className="pb-3">
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="HorizontalPodAutoscaler" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}

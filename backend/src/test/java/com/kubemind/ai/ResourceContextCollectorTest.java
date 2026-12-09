@@ -31,7 +31,7 @@ class ResourceContextCollectorTest {
         var factory = mock(ClusterClientFactory.class);
         when(factory.getClient(0L)).thenReturn(client);
         var editService = new ResourceEditService(factory, mock(com.kubemind.audit.AuditService.class), new com.kubemind.config.PrivilegedFeatures(true));
-        collector = new ResourceContextCollector(factory, editService);
+        collector = new ResourceContextCollector(factory, editService, new com.kubemind.gitops.GitOpsService(factory));
     }
 
     @Test
@@ -124,5 +124,49 @@ class ResourceContextCollectorTest {
         String context = collector.collect(0L, "PersistentVolumeClaim", "default", "data-pvc");
 
         assertThat(context).contains("pv-1").contains("Bound").contains("Retain");
+    }
+
+    /**
+     * Without this the model's natural advice — edit or scale it with kubectl —
+     * is wrong for anything Argo CD self-heals. The repo URL is redacted: one
+     * with credentials in it is as much a secret as any env var.
+     */
+    @Test
+    void tellsTheModelWhoManagesTheResourceWithoutLeakingRepoCredentials() {
+        client.configMaps().inNamespace("web").resource(new ConfigMapBuilder()
+            .withNewMetadata().withName("settings").withNamespace("web")
+                .addToAnnotations("argocd.argoproj.io/tracking-id", "web:/ConfigMap:web/settings").endMetadata()
+            .addToData("mode", "prod").build()).create();
+        var appContext = new io.fabric8.kubernetes.client.dsl.base.ResourceDefinitionContext.Builder()
+            .withGroup("argoproj.io").withVersion("v1alpha1").withKind("Application").withPlural("applications")
+            .withNamespaced(true).build();
+        client.genericKubernetesResources(appContext).inNamespace("argocd").resource(
+            new io.fabric8.kubernetes.api.model.GenericKubernetesResourceBuilder()
+                .withApiVersion("argoproj.io/v1alpha1").withKind("Application")
+                .withNewMetadata().withName("web").withNamespace("argocd").endMetadata()
+                .addToAdditionalProperties("spec", java.util.Map.of(
+                    "destination", java.util.Map.of("namespace", "web"),
+                    "source", java.util.Map.of("repoURL", "https://deploy:s3cr3t-token@git.example.com/apps.git",
+                        "path", "web", "targetRevision", "main"),
+                    "syncPolicy", java.util.Map.of("automated", java.util.Map.of("selfHeal", true))))
+                .build()).create();
+
+        String context = collector.collect(0L, "ConfigMap", "web", "settings");
+
+        assertThat(context)
+            .contains("=== MANAGED BY ===")
+            .contains("Argo CD Application argocd/web")
+            .contains("path web @ main")
+            .contains("reverted automatically by Argo CD")
+            .doesNotContain("s3cr3t-token");
+    }
+
+    @Test
+    void saysNothingAboutManagementForAnUnmanagedResource() {
+        client.configMaps().inNamespace("web").resource(new ConfigMapBuilder()
+            .withNewMetadata().withName("plain").withNamespace("web").endMetadata()
+            .addToData("a", "b").build()).create();
+
+        assertThat(collector.collect(0L, "ConfigMap", "web", "plain")).doesNotContain("MANAGED BY");
     }
 }
