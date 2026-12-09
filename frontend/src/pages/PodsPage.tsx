@@ -17,6 +17,7 @@ import { formatAge } from '../utils/format'
 import { IconTerminal } from '../components/Icons'
 import { ChangeEffectNotice } from '../components/ChangeEffectNotice'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
 import { CreateResourceButton } from '../components/CreateResourceButton'
 import type { Pod, PodMetrics } from '../types/k8s'
 
@@ -156,6 +157,7 @@ export function PodsPage() {
                 clusterId={clusterId!}
                 resourceRef={`Pod/${selected.namespace}/${selected.name}`}
               />
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="Pod" name={selected.name} />
               <ExplainPanel
                     key={`${clusterId}/${selected.namespace}/${selected.name}`}
                     clusterId={clusterId!}

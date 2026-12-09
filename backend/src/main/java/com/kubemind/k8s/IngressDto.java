@@ -7,7 +7,9 @@ public record IngressDto(
     String namespace,
     String className,
     List<Rule> rules,
-    String creationTimestamp
+    String creationTimestamp,
+    /** Which tool owns this object, from its own markers — see ManagedBy; null when none. */
+    ManagedBy managedBy
 ) {
     public record Rule(String host, String path, String backend) {}
 }

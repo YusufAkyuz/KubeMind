@@ -262,7 +262,7 @@ public class KubernetesWriteService {
             spec != null && spec.getMaxReplicas() != null ? spec.getMaxReplicas() : 0,
             status != null && status.getCurrentReplicas() != null ? status.getCurrentReplicas() : 0,
             currentCpu, targetCpu,
-            meta.getCreationTimestamp()
+            meta.getCreationTimestamp(), ManagedBy.fromMetadata(meta)
         );
     }
 
@@ -292,7 +292,7 @@ public class KubernetesWriteService {
             spec != null && spec.getStrategy() != null && spec.getStrategy().getType() != null
                 ? spec.getStrategy().getType() : "RollingUpdate",
             image,
-            meta.getCreationTimestamp()
+            meta.getCreationTimestamp(), ManagedBy.fromMetadata(meta)
         );
     }
 
@@ -311,7 +311,7 @@ public class KubernetesWriteService {
             status != null && status.getReadyReplicas() != null ? status.getReadyReplicas() : 0,
             spec != null ? spec.getServiceName() : null,
             image,
-            meta.getCreationTimestamp()
+            meta.getCreationTimestamp(), ManagedBy.fromMetadata(meta)
         );
     }
 
@@ -330,7 +330,7 @@ public class KubernetesWriteService {
             status != null && status.getNumberReady() != null ? status.getNumberReady() : 0,
             status != null && status.getNumberAvailable() != null ? status.getNumberAvailable() : 0,
             image,
-            meta.getCreationTimestamp()
+            meta.getCreationTimestamp(), ManagedBy.fromMetadata(meta)
         );
     }
 }

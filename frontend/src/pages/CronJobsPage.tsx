@@ -12,6 +12,8 @@ import { CreateResourceButton } from '../components/CreateResourceButton'
 import { EditYamlButton } from '../components/EditYamlButton'
 import { DeleteResourceButton } from '../components/DeleteResourceButton'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
+import { ManagedByBadge } from '../components/ManagedByBadge'
 import { useCanWrite } from '../auth/useCanWrite'
 import { formatAge } from '../utils/format'
 import type { CronJob } from '../types/k8s'
@@ -48,7 +50,7 @@ export function CronJobsPage() {
           {data.map((c) => (
             <Tr key={`${c.namespace}/${c.name}`} onClick={() => setSelected(c)}
                 highlighted={selected?.name === c.name && selected?.namespace === c.namespace}>
-              <Td className="font-medium text-gray-900 dark:text-neutral-100">{c.name}</Td>
+              <Td className="font-medium text-gray-900 dark:text-neutral-100">{c.name}<ManagedByBadge managedBy={c.managedBy} /></Td>
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{c.namespace}</Td>}
               <Td className="font-mono text-xs text-gray-500 dark:text-neutral-400">{c.schedule ?? '—'}</Td>
               <Td><StatusBadge status={c.suspended ? 'Pending' : 'Ready'} /></Td>
@@ -67,6 +69,7 @@ export function CronJobsPage() {
         {selected && ns && (
           <>
             <div className="pb-3">
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="CronJob" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}

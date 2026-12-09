@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, apiErrorMessage } from '../api/client'
 import { useToast } from './Toast'
 import { ConfirmDialog } from './ConfirmDialog'
+import { ManagedChangeWarning } from './ManagedChangeWarning'
 import { usePrivilegedFeatures } from '../hooks/useAppConfig'
 import { useKindPermission } from '../hooks/useClusterPermissions'
 import { isRbacKind } from '../utils/resourceKinds'
@@ -65,6 +66,7 @@ export function DeleteResourceButton({ clusterId, ns, kind, name, onDeleted }: P
         message={
           <>
             This will permanently delete this {kind}. This <span className="font-medium">cannot be undone</span>.
+            <div className="mt-3"><ManagedChangeWarning clusterId={clusterId} ns={ns} kind={kind} name={name} action="delete" /></div>
           </>
         }
         confirmLabel="Delete"

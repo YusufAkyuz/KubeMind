@@ -6,6 +6,7 @@ import { streamText } from '../utils/streamFetch'
 import { stripLeadingFence, stripTrailingFence } from '../utils/yamlFence'
 import { IconSparkles } from './Icons'
 import { DiffViewer, useDiffCount } from './DiffViewer'
+import { ManagedChangeWarning } from './ManagedChangeWarning'
 import { usePrivilegedFeatures } from '../hooks/useAppConfig'
 import { useKindPermission } from '../hooks/useClusterPermissions'
 import { isRbacKind } from '../utils/resourceKinds'
@@ -132,6 +133,8 @@ export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) 
 
       <Modal open={open} title={`Edit YAML — ${name}`} onClose={() => setOpen(false)} wide>
         <div className="space-y-3">
+          {/* Before the editor: the edit may be undone the moment it's applied. */}
+          {ns && <ManagedChangeWarning clusterId={clusterId} ns={ns} kind={kind} name={name} action="edit" />}
           {loading && <p className="text-sm text-gray-400 dark:text-neutral-500">Loading manifest…</p>}
 
           {!loading && (

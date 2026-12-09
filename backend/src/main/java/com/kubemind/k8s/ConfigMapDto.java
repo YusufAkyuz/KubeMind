@@ -7,5 +7,7 @@ public record ConfigMapDto(
     String namespace,
     Map<String, String> data,
     int binaryDataCount,
-    String creationTimestamp
+    String creationTimestamp,
+    /** Which tool owns this object, from its own markers — see ManagedBy; null when none. */
+    ManagedBy managedBy
 ) {}

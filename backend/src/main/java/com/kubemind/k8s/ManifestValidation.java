@@ -14,7 +14,7 @@ import java.util.Set;
  * required name, namespace must match — apply everywhere a user submits
  * raw YAML.
  */
-final class ManifestValidation {
+public final class ManifestValidation {
 
     /** Well-known apiVersion per kind, used to build minimal "lookup" manifests. */
     static final Map<String, String> KIND_API_VERSIONS = Map.ofEntries(
@@ -133,6 +133,11 @@ final class ManifestValidation {
             + "kind: " + kind + "\n"
             + "metadata:\n"
             + "  name: " + name + "\n";
+    }
+
+    /** The apiVersion this app reads a kind under, or null for a kind it doesn't know. */
+    public static String knownApiVersion(String kind) {
+        return KIND_API_VERSIONS.get(kind);
     }
 
     private static String apiVersionFor(String kind) {

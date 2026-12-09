@@ -13,6 +13,8 @@ import { ForwardServiceButton } from '../components/ForwardServiceButton'
 import { ServiceIngressLinks } from '../components/ServiceIngressLinks'
 import { DeleteResourceButton } from '../components/DeleteResourceButton'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
+import { ManagedByBadge } from '../components/ManagedByBadge'
 import { useCanWrite } from '../auth/useCanWrite'
 import { formatAge } from '../utils/format'
 import type { ServiceResource } from '../types/k8s'
@@ -48,7 +50,7 @@ export function ServicesPage() {
           {data.map((s) => (
             <Tr key={`${s.namespace}/${s.name}`} onClick={() => setSelected(s)}
                 highlighted={selected?.name === s.name && selected?.namespace === s.namespace}>
-              <Td className="font-medium text-gray-900 dark:text-neutral-100">{s.name}</Td>
+              <Td className="font-medium text-gray-900 dark:text-neutral-100">{s.name}<ManagedByBadge managedBy={s.managedBy} /></Td>
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{s.namespace}</Td>}
               <Td className="text-gray-500 dark:text-neutral-400">{s.type}</Td>
               <Td className="hidden md:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500">{s.clusterIP ?? '—'}</Td>
@@ -64,6 +66,7 @@ export function ServicesPage() {
         {selected && ns && (
           <>
             <div className="pb-3">
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="Service" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}

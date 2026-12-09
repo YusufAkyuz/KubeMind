@@ -5,6 +5,8 @@ import { EditYamlButton } from './EditYamlButton'
 import { DeleteResourceButton } from './DeleteResourceButton'
 import { Modal } from './Modal'
 import { useToast } from './Toast'
+import { ManagedChangeWarning } from './ManagedChangeWarning'
+import type { ActionTarget } from '../utils/management'
 import type { Hpa } from '../types/k8s'
 
 interface Props {
@@ -31,6 +33,7 @@ export function HpaActions({ clusterId, namespace, hpa, onActionDone }: Props) {
         currentMin={hpa.minReplicas}
         currentMax={hpa.maxReplicas}
         currentReplicas={hpa.currentReplicas}
+        target={{ clusterId, ns: namespace, kind: 'HorizontalPodAutoscaler', name: hpa.name }}
         onScaled={refresh}
       />
       <EditYamlButton clusterId={clusterId} ns={namespace} kind="HorizontalPodAutoscaler" name={hpa.name} onApplied={refresh} />
@@ -40,12 +43,13 @@ export function HpaActions({ clusterId, namespace, hpa, onActionDone }: Props) {
 }
 
 /** HPA-specific scale button — sets min/max replicas instead of a single replica count. */
-function ScaleHpaButton({ endpoint, resourceName, currentMin, currentMax, currentReplicas, onScaled }: {
+function ScaleHpaButton({ endpoint, resourceName, currentMin, currentMax, currentReplicas, target, onScaled }: {
   endpoint: string
   resourceName: string
   currentMin: number
   currentMax: number
   currentReplicas: number
+  target: ActionTarget
   onScaled?: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -124,6 +128,7 @@ function ScaleHpaButton({ endpoint, resourceName, currentMin, currentMax, curren
               />
             </div>
           </div>
+          <ManagedChangeWarning {...target} action="scale" />
           {invalid && (
             <p className="text-xs text-red-600 dark:text-red-400">Max replicas must be ≥ min replicas.</p>
           )}

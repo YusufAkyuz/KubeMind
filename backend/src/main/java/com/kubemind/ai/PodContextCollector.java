@@ -1,6 +1,7 @@
 package com.kubemind.ai;
 
 import com.kubemind.cluster.ClusterClientFactory;
+import com.kubemind.gitops.GitOpsService;
 import com.kubemind.k8s.MetricsService;
 import com.kubemind.k8s.NodeMetricsDto;
 import io.fabric8.kubernetes.api.model.Container;
@@ -30,10 +31,13 @@ public class PodContextCollector {
 
     private final ClusterClientFactory clientFactory;
     private final MetricsService metricsService;
+    private final GitOpsService gitOpsService;
 
-    public PodContextCollector(ClusterClientFactory clientFactory, MetricsService metricsService) {
+    public PodContextCollector(ClusterClientFactory clientFactory, MetricsService metricsService,
+                               GitOpsService gitOpsService) {
         this.clientFactory = clientFactory;
         this.metricsService = metricsService;
+        this.gitOpsService = gitOpsService;
     }
 
     /** @return the redacted context, or null if the pod does not exist. */
@@ -124,6 +128,10 @@ public class PodContextCollector {
                 .append(Redactor.redactText(e.getMessage()))
                 .append(" (x").append(e.getCount() != null ? e.getCount() : 1).append(")\n"));
         }
+
+        // Before the logs: a pod's lasting fix is usually its owner's, and the
+        // owner may be Argo CD/Flux-managed.
+        ManagementContext.append(sb, gitOpsService, clusterId, "Pod", namespace, podName);
 
         // ── Logs (last N lines per container, redacted) ─────────────────────
         if (pod.getSpec() != null) {
