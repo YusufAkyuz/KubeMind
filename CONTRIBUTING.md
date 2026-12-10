@@ -90,9 +90,9 @@ cd backend && mvn test
 cd frontend && npm run build && npm test
 ```
 
-There is also an **AI eval harness** that scores the "Explain" prompt/model against ~33
+There is also an **AI eval harness** that scores the "Explain" prompt/model against 40
 broken-resource fixtures. It needs a running Ollama and is **not** part of normal `mvn test`.
-Run it before and after any prompt or model change and compare scores:
+Run it before and after any prompt, model or redaction change and compare scores:
 
 ```bash
 cd backend
@@ -100,7 +100,21 @@ mvn test -Dtest=EvalHarness -Deval=true                    # full run (~10 min)
 mvn test -Dtest=EvalHarness -Deval=true -Deval.filter=oom  # subset by scenario id
 ```
 
-Fixtures live in `backend/src/test/resources/eval/scenarios.yaml`.
+To score a hosted model, set the app's own variables for the command. This sends 40 requests
+on your account; the fixtures are invented, so no cluster data is involved:
+
+```bash
+KUBEMIND_AI_PROVIDER=anthropic KUBEMIND_AI_API_KEY=... KUBEMIND_AI_MODEL=... \
+  mvn test -Dtest=EvalHarness -Deval=true
+```
+
+Only the environment counts here; `backend/.env` is ignored, so a local run can't turn into a
+billed one. Each run prints its token use and saves every answer under `backend/target/eval/`.
+Answers vary between runs, so a difference of a fixture or two means little on its own.
+
+Fixtures live in `backend/src/test/resources/eval/scenarios.yaml`. A fixture passes when the
+answer contains the expected terms, which measures "names the right cause", not how good the
+advice is.
 
 ## Project conventions
 
