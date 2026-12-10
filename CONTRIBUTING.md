@@ -158,7 +158,7 @@ These are non-negotiable:
 - **AI explains, drafts, and edits text — it never calls the Kubernetes API.** It only
   produces text a human reviews and applies. Render an "AI-generated — verify before acting"
   disclaimer wherever output is shown.
-- Keep the model behind Spring AI's `ChatClient` so a hosted provider can be swapped in
+- Keep the model behind Spring AI's `ChatClient` so the configured provider can change
   without touching callers.
 
 ## Branching model

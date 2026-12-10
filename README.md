@@ -103,7 +103,8 @@ Two things make it different from the alternatives:
   audit log, prefs). The Kubernetes API is the single source of truth for live cluster state;
   it's never mirrored into Postgres.
 - **AI** — Spring AI's `ChatClient` in front of Ollama (local, model `qwen2.5-coder:7b` by
-  default), provider-agnostic so a hosted model can be swapped in later.
+  default). A setting switches chat to OpenAI, Anthropic, or any OpenAI-compatible server;
+  embeddings stay on Ollama.
 
 ## Quickstart (local development)
 
@@ -230,8 +231,19 @@ Found a vulnerability? Please follow [SECURITY.md](./SECURITY.md) — don't open
   and applies. Every AI surface renders an "AI-generated — verify before acting" disclaimer.
 - **Diagnoses are cached** by a resource state hash, so the model is only re-queried when the
   resource actually changed.
-- **Local by default, provider-agnostic.** Ships pointed at Ollama; a hosted provider can be
-  swapped in behind Spring AI's `ChatClient` without touching callers.
+- **Local by default, hosted if you choose.** Ships pointed at Ollama. To use a hosted model:
+
+  ```bash
+  KUBEMIND_AI_PROVIDER=anthropic     # ollama (default) | openai | anthropic
+  KUBEMIND_AI_API_KEY=...
+  KUBEMIND_AI_MODEL=...              # required; no default, since it decides your bill
+  KUBEMIND_AI_BASE_URL=...           # only for OpenAI-compatible servers (vLLM, OpenRouter, …)
+  ```
+
+  In Helm these are the `ai.*` values. Resource specs, events and logs then go to that
+  provider with recognised credentials removed, and the UI says so before anyone sends a
+  request. What is and isn't removed is spelled out in
+  [SECURITY.md](./SECURITY.md#hosted-ai-models).
 
 ## Release plan
 

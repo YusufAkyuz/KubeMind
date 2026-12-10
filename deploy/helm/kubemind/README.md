@@ -55,6 +55,26 @@ The first login uses `admin` / the password you set above. `auth.encryptionKey`
 is only required if you plan to register remote clusters (the built-in local
 cluster works without it).
 
+### Hosted AI model
+
+```console
+kubectl create namespace kubemind
+helm install kubemind kubemind/kubemind -n kubemind \
+  --set auth.adminPassword=<password> \
+  --set postgresql.password=<password> \
+  --set ai.provider=anthropic \
+  --set ai.model=<model your account can use> \
+  --set ai.apiKey=<key>
+```
+
+This sends resource specs, events and logs to the provider, with recognised
+credentials removed — read the `ai` block in `values.yaml` first. The bundled
+Ollama shrinks to the embedding model; add `--set ollama.enabled=false` to run
+without it.
+
+Switching an existing install restarts the backend and Ollama pods. Downloaded
+models stay in their volume, and PostgreSQL is not touched.
+
 ## Configuration
 
 See `values.yaml` for the full set of options and inline documentation. Key
@@ -65,6 +85,10 @@ sections:
 | `auth.adminPassword` | Required. Seeds the first admin login on startup. |
 | `auth.encryptionKey` | Encrypts stored kubeconfigs for registered remote clusters. |
 | `postgresql.enabled` | `true` deploys a bundled pgvector-enabled Postgres; `false` requires `postgresql.external`. |
+| `ai.provider` | `ollama` (default), `openai` (or anything OpenAI-compatible), or `anthropic`. |
+| `ai.model`, `ai.apiKey` | Required for a hosted provider. With `auth.existingSecret`, store the key there as `ai-api-key`. |
+| `ai.baseUrl` | OpenAI-compatible server or proxy, e.g. `https://openrouter.ai/api/v1`. |
+| `ai.backgroundSummaries` | Unprompted incident summaries. Unset: off when the model is outside your network. |
 | `ollama.enabled` | `true` deploys a bundled Ollama and pulls the chat/embedding models on first start; `false` requires `ollama.external.baseUrl`. |
 | `rbac.clusterAdmin` | Must stay `true` for the current feature set — see the security note in `values.yaml`. |
 | `ingress.enabled` | Off by default; enable and configure a TLS-terminating ingress before exposing KubeMind beyond `port-forward`. |

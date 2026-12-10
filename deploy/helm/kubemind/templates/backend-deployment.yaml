@@ -17,6 +17,14 @@ spec:
       labels:
         {{- include "kubemind.labels" . | nindent 8 }}
         app.kubernetes.io/component: backend
+      {{- if and .Values.ai.apiKey (not .Values.auth.existingSecret) }}
+      annotations:
+        # Env vars are read once at start: without this, rotating the key would
+        # look like it worked and keep using the old one. Deliberately not a hash
+        # of the whole Secret — that would publish something to guess the admin
+        # password against.
+        checksum/ai-api-key: {{ .Values.ai.apiKey | sha256sum }}
+      {{- end }}
     spec:
       serviceAccountName: {{ include "kubemind.serviceAccountName" . }}
       {{- with .Values.image.imagePullSecrets }}
@@ -59,8 +67,30 @@ spec:
                 secretKeyRef:
                   name: {{ include "kubemind.secretName" . }}
                   key: db-password
+            {{- $aiProvider := include "kubemind.aiProvider" . }}
+            # See the ai block in values.yaml.
+            - name: KUBEMIND_AI_PROVIDER
+              value: {{ $aiProvider | quote }}
+            - name: KUBEMIND_AI_BACKGROUND_SUMMARIES
+              value: {{ .Values.ai.backgroundSummaries | toString | quote }}
+            {{- if ne $aiProvider "ollama" }}
+            - name: KUBEMIND_AI_MODEL
+              value: {{ .Values.ai.model | quote }}
+            - name: KUBEMIND_AI_BASE_URL
+              value: {{ .Values.ai.baseUrl | quote }}
+            - name: KUBEMIND_AI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "kubemind.secretName" . }}
+                  key: ai-api-key
+                  # A keyless OpenAI-compatible server has none. If one is needed
+                  # and missing, the backend says so and refuses to start.
+                  optional: true
+            {{- end }}
+            {{- with include "kubemind.ollamaBaseUrl" . }}
             - name: OLLAMA_BASE_URL
-              value: {{ include "kubemind.ollamaBaseUrl" . | quote }}
+              value: {{ . | quote }}
+            {{- end }}
             - name: OLLAMA_MODEL
               value: {{ .Values.ollama.chatModel | quote }}
             - name: OLLAMA_EMBEDDING_MODEL

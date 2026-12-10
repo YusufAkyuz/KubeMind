@@ -105,6 +105,9 @@ kubemind:
     api-key: ${KUBEMIND_AI_API_KEY:}
     model: ${KUBEMIND_AI_MODEL:}
     base-url: ${KUBEMIND_AI_BASE_URL:}
+    # The incident summary written by the 15-minute profile job, with nobody asking.
+    # Blank: on while the model is on the private network, off once it isn't.
+    background-summaries: ${KUBEMIND_AI_BACKGROUND_SUMMARIES:}
   encryption:
     # base64-encoded 32 bytes (openssl rand -base64 32). Empty -> remote cluster
     # registration is disabled; the built-in local cluster keeps working.

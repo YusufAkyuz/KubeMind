@@ -8,6 +8,7 @@ import io.fabric8.kubernetes.api.model.Event;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +22,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -57,11 +59,13 @@ public class ClusterProfileService {
     private final ClusterProfileRepository profileRepository;
     private final ChatClient chatClient;
     private final ObjectMapper objectMapper;
+    private final boolean backgroundSummaries;
 
     public ClusterProfileService(ClusterClientFactory clientFactory, ClusterRepository clusterRepository,
                                  AuditLogRepository auditLogRepository, AiDiagnosisRepository aiDiagnosisRepository,
                                  ClusterProfileRepository profileRepository, ChatClient chatClient,
-                                 ObjectMapper objectMapper) {
+                                 ObjectMapper objectMapper, AiProvider provider,
+                                 @Value("${kubemind.ai.background-summaries:}") String backgroundSummaries) {
         this.clientFactory = clientFactory;
         this.clusterRepository = clusterRepository;
         this.auditLogRepository = auditLogRepository;
@@ -69,6 +73,24 @@ public class ClusterProfileService {
         this.profileRepository = profileRepository;
         this.chatClient = chatClient;
         this.objectMapper = objectMapper;
+        this.backgroundSummaries = backgroundSummariesEnabled(backgroundSummaries, provider);
+        log.info("AI incident summaries in the background: {}", this.backgroundSummaries ? "on" : "off");
+    }
+
+    /**
+     * The one model call nobody clicks for. Unless set explicitly it runs only
+     * while the model is on the private network: sending cluster data out — and
+     * paying for it — every time a warning count moves should be somebody's
+     * decision. The pattern list itself doesn't need the model and stays.
+     */
+    static boolean backgroundSummariesEnabled(String setting, AiProvider provider) {
+        return switch (setting == null ? "" : setting.trim().toLowerCase(Locale.ROOT)) {
+            case "" -> !provider.external();
+            case "true" -> true;
+            case "false" -> false;
+            default -> throw new IllegalStateException(
+                "KUBEMIND_AI_BACKGROUND_SUMMARIES must be true, false, or left unset.");
+        };
     }
 
     // ── Scheduling ───────────────────────────────────────────────────────────
@@ -297,10 +319,13 @@ public class ClusterProfileService {
         String rawHash = sha256(merged.stream()
             .map(p -> p.signature() + ":" + p.count())
             .sorted()
-            .collect(Collectors.joining("|")));
+            .collect(Collectors.joining("|"))
+            // Part of the hash so that flipping the setting takes effect on the next
+            // run, instead of waiting for a pattern to change.
+            + (backgroundSummaries ? "" : "|no-summary"));
 
         String narrative;
-        if (merged.isEmpty()) {
+        if (merged.isEmpty() || !backgroundSummaries) {
             narrative = null;
         } else if (existingRow.isPresent() && rawHash.equals(existingRow.get().getStateHash()) && existingContent != null) {
             narrative = existingContent.narrative(); // unchanged since last run — skip the LLM call
@@ -364,6 +389,11 @@ public class ClusterProfileService {
             var i = readJson(incidents.getContent(), IncidentPatternsContent.class);
             if (i != null && i.narrative() != null) {
                 sb.append("Recurring issues: ").append(i.narrative()).append('\n');
+            } else if (i != null && i.patterns() != null && !i.patterns().isEmpty()) {
+                // No summary (switched off, or the model failed): the counts say the same thing.
+                sb.append("Recurring warnings:\n");
+                i.patterns().stream().limit(5).forEach(p -> sb.append("- ").append(p.signature())
+                    .append(" (x").append(p.count()).append(")\n"));
             }
         }
 

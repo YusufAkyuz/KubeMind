@@ -49,6 +49,26 @@ them. Understanding what is and isn't protected matters before you deploy.
   are stripped before anything reaches the model — even the local one. `Secret` resources
   never have their `data`/`stringData` serialized into a prompt at all.
 
+### Hosted AI models
+
+By default the model is a local Ollama and cluster data stays in your environment. If the
+operator sets `KUBEMIND_AI_PROVIDER` to `openai` or `anthropic` (or points Ollama at a remote
+server), prompts leave it:
+
+- **Sent:** resource specs and status, events, recent pod logs, resource and node names,
+  earlier AI diagnoses, matching runbooks, and whatever users type to the assistant.
+- **Removed first:** `Secret` values, credential-like env vars and keys, tokens, private keys
+  and passwords in URLs. Kubeconfigs are never part of a prompt.
+- **Not removed:** anything that doesn't look like a credential. Redaction works on names and
+  patterns, so a password logged as plain prose gets through, and **text typed into the chat
+  is sent as written**.
+- **Unprompted requests** (the periodic incident summary) are off for a model outside your
+  network unless `KUBEMIND_AI_BACKGROUND_SUMMARIES=true`.
+- The UI names the destination next to every AI action. The API key is read from the
+  environment or the chart's Secret, never returned by an endpoint.
+
+How long a provider keeps the data is between you and them.
+
 ### Roles and cluster ownership
 
 - `ADMIN` can perform every write action and open all three terminals.
