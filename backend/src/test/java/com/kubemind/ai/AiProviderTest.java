@@ -62,6 +62,32 @@ class AiProviderTest {
     }
 
     @Test
+    void knowsWhetherRequestsLeaveThePrivateNetwork() {
+        for (String inside : new String[] {"http://localhost:11434", "http://127.0.0.1:1", "http://ollama:11434",
+            "http://10.2.3.4", "http://172.20.0.5", "http://192.168.1.9", "http://[::1]:11434",
+            "http://vllm.ai.svc:8000", "http://vllm.ai.svc.cluster.local", "http://host.docker.internal:11434"}) {
+            assertThat(at(inside).external()).as(inside).isFalse();
+        }
+        for (String outside : new String[] {"https://api.anthropic.com", "https://openrouter.ai/api/v1",
+            "http://172.32.0.1", "http://10.evil.com", "http://localhost.evil.com", "http://[2001:db8::1]", "not a url", ""}) {
+            assertThat(at(outside).external()).as(outside).isTrue();
+        }
+    }
+
+    /** Ollama on purpose: the provider's name must not be what decides. */
+    private static AiProvider at(String baseUrl) {
+        return new AiProvider(AiProvider.Kind.OLLAMA, "m", baseUrl, "");
+    }
+
+    @Test
+    void infoForTheUiCarriesNoKey() throws Exception {
+        var info = new AiInfoController(resolve("provider", "anthropic", "model", "m", "api-key", KEY)).info();
+
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(info)).isEqualTo(
+            "{\"provider\":\"Anthropic\",\"model\":\"m\",\"host\":\"api.anthropic.com\",\"external\":true}");
+    }
+
+    @Test
     void neverPrintsTheKey() {
         assertThat(resolve("provider", "openai", "model", "m", "api-key", KEY).toString()).doesNotContain(KEY);
     }

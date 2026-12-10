@@ -10,6 +10,7 @@ import { ALLOWED_KINDS, KIND_ROUTES, KIND_TEMPLATES, isRbacKind, type AllowedKin
 import { usePrivilegedFeatures } from '../hooks/useAppConfig'
 import { stripLeadingFence, stripTrailingFence } from '../utils/yamlFence'
 import { IconSparkles, IconChevronRight } from '../components/Icons'
+import { AiDataNotice, AiDisclaimer } from '../components/AiNotice'
 
 /** Loose client-side preview only — the server validates authoritatively. */
 function extractPreview(yaml: string): { kind: string; name: string } {
@@ -187,6 +188,7 @@ export function CreateResourcePage() {
                 {drafting ? 'Drafting…' : 'Draft with AI'}
               </button>
             </div>
+            <AiDataNotice typed className="mt-1.5 text-xs" />
             {draftError && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{draftError}</p>}
           </div>
 
@@ -255,9 +257,7 @@ export function CreateResourcePage() {
             {analysis && (
               <>
                 <div className="space-y-2">{renderLiteMarkdown(analysis)}</div>
-                <p className="mt-3 pt-3 border-t border-gray-100 dark:border-neutral-800 text-xs text-gray-400 dark:text-neutral-500">
-                  AI-generated — verify before acting.
-                </p>
+                <AiDisclaimer className="mt-3 pt-3 border-t border-gray-100 dark:border-neutral-800 text-xs" />
               </>
             )}
           </div>

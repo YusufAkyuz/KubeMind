@@ -13,6 +13,7 @@ import { deleteChatSession, fetchTranscript, renameChatSession, useChatSessions,
 import { useRightReserve } from '../layout/RightReserveContext'
 import { AiFeedbackButtons } from './AiFeedbackButtons'
 import { randomId } from '../utils/id'
+import { AiDataNotice, AiDisclaimer } from './AiNotice'
 import type { Cluster } from '../types/k8s'
 
 /**
@@ -460,7 +461,8 @@ export function ChatWidget() {
               {streaming ? <IconSpinner className="w-4 h-4" /> : 'Send'}
             </button>
           </div>
-          <p className="mt-1.5 text-[10px] text-gray-400 dark:text-neutral-500">AI-generated — verify before acting.</p>
+          <AiDisclaimer className="mt-1.5 text-[10px]" />
+          <AiDataNotice typed className="mt-0.5 text-[10px]" />
         </div>
         </>
         )}

@@ -5,6 +5,7 @@ import org.springframework.core.env.Environment;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -18,6 +19,12 @@ import java.util.stream.Collectors;
  * @param apiKey never logged or returned by any endpoint; {@link #toString} omits it
  */
 public record AiProvider(Kind kind, String model, String baseUrl, String apiKey) {
+
+    private static final String UNKNOWN_HOST = "unknown host";
+
+    /** Loopback and the RFC 1918 ranges. */
+    private static final Pattern PRIVATE_IPV4 = Pattern.compile(
+        "(?:127|10)(?:\\.\\d{1,3}){3}|192\\.168(?:\\.\\d{1,3}){2}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}");
 
     public enum Kind {
         OLLAMA("Ollama", ""),
@@ -74,10 +81,30 @@ public record AiProvider(Kind kind, String model, String baseUrl, String apiKey)
     public String host() {
         try {
             String host = URI.create(baseUrl).getHost();
-            return host != null ? host : "unknown host";
+            return host != null ? host : UNKNOWN_HOST;
         } catch (IllegalArgumentException e) {
-            return "unknown host";
+            return UNKNOWN_HOST;
         }
+    }
+
+    /**
+     * Whether requests leave the machine or private network KubeMind runs in.
+     * Judged by the host, not the provider: Ollama can be pointed at someone
+     * else's server, and an OpenAI-compatible one is often in the same cluster.
+     * Goes by the name alone, and anything not clearly private counts as outside —
+     * a needless notice is the cheaper mistake.
+     */
+    public boolean external() {
+        String host = host().toLowerCase(Locale.ROOT);
+        if (host.startsWith("[")) {
+            return !(host.equals("[::1]") || host.startsWith("[fc") || host.startsWith("[fd"));
+        }
+        if (PRIVATE_IPV4.matcher(host).matches()) return false;
+        boolean privateName = !host.contains(".") // a compose service or a Kubernetes Service in our namespace
+            || host.endsWith(".svc") || host.endsWith(".svc.cluster.local")
+            || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal");
+        // host() couldn't tell: say so by assuming the worst.
+        return !privateName || host.equals(UNKNOWN_HOST);
     }
 
     /** What makes one diagnosis not interchangeable with another for the same resource state. */

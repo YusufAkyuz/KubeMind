@@ -11,6 +11,7 @@ import { usePrivilegedFeatures } from '../hooks/useAppConfig'
 import { useAuth } from '../auth/AuthContext'
 import { useKindPermission } from '../hooks/useClusterPermissions'
 import { isRbacKind } from '../utils/resourceKinds'
+import { AiDataNotice } from './AiNotice'
 
 /** What the server puts where a Secret's values are — see ManifestValidation.SECRET_VALUE_MASK. */
 const SECRET_VALUE_MASK = '[REDACTED]'
@@ -221,6 +222,7 @@ export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) 
               <p className="text-xs text-gray-400 dark:text-neutral-500">
                 Secret data and other credentials are hidden from the model and put back in its result.
               </p>
+              <AiDataNotice typed />
               {aiError && <p className="text-xs text-red-600 dark:text-red-400">{aiError}</p>}
 
               {/* Editor / Diff toggle */}
