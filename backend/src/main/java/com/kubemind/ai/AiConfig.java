@@ -47,6 +47,6 @@ public class AiConfig {
 
     @Bean
     public ChatClient chatClient(ChatClient.Builder builder) {
-        return builder.defaultSystem(SYSTEM_PROMPT).build();
+        return builder.defaultSystem(SYSTEM_PROMPT).defaultAdvisors(new ThinkingFilter()).build();
     }
 }

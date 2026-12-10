@@ -324,7 +324,7 @@ public class ClusterProfileService {
             String result = chatClient.prompt().user(prompt).call().content();
             return result != null && !result.isBlank() ? result.strip() : null;
         } catch (Exception e) {
-            log.debug("Incident narrative generation failed: {}", e.getMessage());
+            log.debug("Incident narrative generation failed: {}", AiFailure.forLog(e));
             return null; // the raw pattern list is still useful on its own without a narrative
         }
     }

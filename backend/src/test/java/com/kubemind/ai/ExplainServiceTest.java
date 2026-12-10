@@ -14,6 +14,9 @@ import static org.mockito.Mockito.when;
 
 class ExplainServiceTest {
 
+    private static final AiProvider PROVIDER =
+        new AiProvider(AiProvider.Kind.OLLAMA, "test-model", "http://localhost:11434", "");
+
     private PodContextCollector podContextCollector;
     private ResourceContextCollector resourceContextCollector;
     private AiDiagnosisRepository repository;
@@ -31,7 +34,7 @@ class ExplainServiceTest {
         ragService = mock(RagService.class);
         chatClient = mock(ChatClient.class, RETURNS_DEEP_STUBS);
         service = new ExplainService(podContextCollector, resourceContextCollector, repository,
-            clusterProfileService, ragService, chatClient, "test-model");
+            clusterProfileService, ragService, chatClient, PROVIDER);
         when(repository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> inv.getArgument(0));
         when(clusterProfileService.buildBriefing(org.mockito.ArgumentMatchers.anyLong())).thenReturn("");
         when(ragService.buildReferenceBlock(org.mockito.ArgumentMatchers.anyLong(), anyString())).thenReturn("");
@@ -41,8 +44,8 @@ class ExplainServiceTest {
     void returnsCachedDiagnosisWithoutCallingTheModel() {
         String context = "=== POD ===\nname: p1\nphase: Running\n";
         when(podContextCollector.collect(0L, "default", "p1")).thenReturn(context);
-        var cached = new AiDiagnosis(0L, "Pod", "default", "p1", sha256(context), context, "cached explanation", "old-model");
-        when(repository.findFirstByStateHash(sha256(context))).thenReturn(java.util.Optional.of(cached));
+        var cached = new AiDiagnosis(0L, "Pod", "default", "p1", stateHash(PROVIDER, context), context, "cached explanation", "old-model");
+        when(repository.findFirstByStateHash(stateHash(PROVIDER, context))).thenReturn(java.util.Optional.of(cached));
 
         var result = service.explainPod(0L, "default", "p1");
 
@@ -111,7 +114,7 @@ class ExplainServiceTest {
 
         ArgumentCaptor<AiDiagnosis> saved = ArgumentCaptor.forClass(AiDiagnosis.class);
         verify(repository).save(saved.capture());
-        String expectedHash = sha256(context);
+        String expectedHash = stateHash(PROVIDER, context);
         assertThat(saved.getValue().getStateHash()).isEqualTo(expectedHash);
 
         // Same resource state, node usage has since drifted — this must still be a cache hit.
@@ -125,6 +128,27 @@ class ExplainServiceTest {
 
         assertThat(secondResult.cached()).isTrue();
         verify(chatClient.prompt(), org.mockito.Mockito.never()).user(anyString());
+    }
+
+    @Test
+    void anotherModelsDiagnosisIsNotServedFromTheCache() {
+        String context = "=== POD ===\nname: p1\nphase: Running\n";
+        var hosted = new AiProvider(AiProvider.Kind.ANTHROPIC, "some-model", "https://api.anthropic.com", "k");
+
+        assertThat(stateHash(hosted, context)).isNotEqualTo(stateHash(PROVIDER, context));
+
+        when(podContextCollector.collect(0L, "default", "p1")).thenReturn(context);
+        when(repository.findFirstByStateHash(anyString())).thenReturn(java.util.Optional.empty());
+        when(chatClient.prompt().user(anyString()).call().content()).thenReturn("fresh");
+        var result = new ExplainService(podContextCollector, resourceContextCollector, repository,
+            clusterProfileService, ragService, chatClient, hosted).explainPod(0L, "default", "p1");
+
+        assertThat(result.stateHash()).isEqualTo(stateHash(hosted, context));
+        assertThat(result.model()).isEqualTo("some-model");
+    }
+
+    private String stateHash(AiProvider provider, String context) {
+        return sha256(provider.cacheScope() + "\n" + context);
     }
 
     private String sha256(String input) {

@@ -8,7 +8,6 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -76,18 +75,18 @@ public class ChatController {
     private final ClusterProfileService clusterProfileService;
     private final RagService ragService;
     private final ChatSessionService chatSessionService;
-    private final String model;
+    private final AiProvider provider;
 
     public ChatController(ChatClient chatClient, ClusterContextProvider contextProvider,
                           ClusterProfileService clusterProfileService, RagService ragService,
                           ChatSessionService chatSessionService,
-                          @Value("${spring.ai.ollama.chat.options.model}") String model) {
+                          AiProvider provider) {
         this.chatClient = chatClient;
         this.contextProvider = contextProvider;
         this.clusterProfileService = clusterProfileService;
         this.ragService = ragService;
         this.chatSessionService = chatSessionService;
-        this.model = model;
+        this.provider = provider;
     }
 
     /** @param sessionId null starts a new conversation; the id comes back in {@value #SESSION_ID_HEADER}. */
@@ -132,8 +131,8 @@ public class ChatController {
                     })
                     .blockLast();
             } catch (Exception e) {
-                log.warn("Chat stream failed: {}", e.getMessage());
-                AiStreaming.writeFallbackSafely(out, e);
+                log.warn("Chat stream failed: {}", AiFailure.forLog(e));
+                AiStreaming.writeFallbackSafely(out, e, provider);
             } finally {
                 // Whatever reached the user gets saved, including a partial answer
                 // from an interrupted stream. A run that produced nothing at all
@@ -141,7 +140,7 @@ public class ChatController {
                 // answer, and the transcript is honest about the question going
                 // unanswered.
                 chatSessionService.completeTurn(
-                    turn.sessionId(), turn.assistantMessageId(), answer.toString(), model);
+                    turn.sessionId(), turn.assistantMessageId(), answer.toString(), provider.model());
             }
         };
 

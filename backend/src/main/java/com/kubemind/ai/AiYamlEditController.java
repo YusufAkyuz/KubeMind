@@ -59,9 +59,11 @@ public class AiYamlEditController {
           "# " explaining why.""";
 
     private final ChatClient chatClient;
+    private final AiProvider provider;
 
-    public AiYamlEditController(ChatClient chatClient) {
+    public AiYamlEditController(ChatClient chatClient, AiProvider provider) {
         this.chatClient = chatClient;
+        this.provider = provider;
     }
 
     public record EditRequest(
@@ -113,8 +115,8 @@ public class AiYamlEditController {
                 // Nothing left to deliver it to.
             }
             if (failure != null) {
-                log.warn("AI edit stream failed: {}", failure.getMessage());
-                AiStreaming.writeFallbackSafely(out, failure);
+                log.warn("AI edit stream failed: {}", AiFailure.forLog(failure));
+                AiStreaming.writeFallbackSafely(out, failure, provider);
             }
         };
     }

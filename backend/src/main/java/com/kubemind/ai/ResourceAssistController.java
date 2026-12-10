@@ -75,10 +75,13 @@ public class ResourceAssistController {
 
     private final ChatClient chatClient;
     private final ResourceCreationService resourceCreationService;
+    private final AiProvider provider;
 
-    public ResourceAssistController(ChatClient chatClient, ResourceCreationService resourceCreationService) {
+    public ResourceAssistController(ChatClient chatClient, ResourceCreationService resourceCreationService,
+                                    AiProvider provider) {
         this.chatClient = chatClient;
         this.resourceCreationService = resourceCreationService;
+        this.provider = provider;
     }
 
     public record DraftRequest(@NotBlank @Size(max = 2000) String prompt) {}
@@ -115,8 +118,8 @@ public class ResourceAssistController {
                 .doOnNext(token -> AiStreaming.writeChunk(out, token))
                 .blockLast();
         } catch (Exception e) {
-            log.warn("AI assist stream failed: {}", e.getMessage());
-            AiStreaming.writeFallbackSafely(out, e);
+            log.warn("AI assist stream failed: {}", AiFailure.forLog(e));
+            AiStreaming.writeFallbackSafely(out, e, provider);
         }
     }
 }
