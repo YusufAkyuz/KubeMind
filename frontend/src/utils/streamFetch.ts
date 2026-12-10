@@ -13,6 +13,25 @@ export class StreamHttpError extends Error {
   }
 }
 
+/**
+ * Why a streaming request was refused, in the server's own words when it gave
+ * any. These endpoints answer a refusal the way every other one does — JSON
+ * with an `error` field — and that is the only place a reason like "this YAML
+ * doesn't parse, so it wasn't sent to the model" can come from.
+ */
+async function failureMessage(res: Response): Promise<string> {
+  if (res.status === 403) return 'Not authorized'
+  try {
+    const body: unknown = await res.json()
+    if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string' && body.error) {
+      return body.error
+    }
+  } catch {
+    // Not JSON (a proxy's error page, an empty body) — the status is all there is.
+  }
+  return `Request failed (${res.status})`
+}
+
 interface StreamOptions {
   signal?: AbortSignal
   /** Called once the response headers arrive, before the first chunk. Chat uses
@@ -40,10 +59,7 @@ export async function streamText(
     signal,
   })
   if (!res.ok || !res.body) {
-    throw new StreamHttpError(
-      res.status,
-      res.status === 403 ? 'Not authorized' : `Request failed (${res.status})`,
-    )
+    throw new StreamHttpError(res.status, await failureMessage(res))
   }
   onResponse?.(res)
 

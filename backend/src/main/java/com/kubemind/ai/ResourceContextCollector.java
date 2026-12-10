@@ -55,7 +55,10 @@ public class ResourceContextCollector {
             sb.append("(values withheld — Secret data is never sent to the AI)\n");
         } else {
             resource.getMetadata().setManagedFields(null);
-            sb.append(Redactor.redactText(Serialization.asYaml(resource))).append('\n');
+            // Not Redactor.redactText: on YAML it misses a container's inline
+            // `name: DB_PASSWORD` / `value: ...` pair, and breaks the structure
+            // around anything it does match.
+            sb.append(ManifestCredentialMask.redactForReading(Serialization.asYaml(resource))).append('\n');
         }
 
         if ("Service".equals(kind) && resource instanceof Service service) {

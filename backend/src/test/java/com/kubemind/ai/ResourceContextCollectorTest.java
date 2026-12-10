@@ -8,6 +8,7 @@ import io.fabric8.kubernetes.api.model.PersistentVolumeClaimBuilder;
 import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.SecretBuilder;
 import io.fabric8.kubernetes.api.model.ServiceBuilder;
+import io.fabric8.kubernetes.api.model.apps.DeploymentBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +51,52 @@ class ResourceContextCollectorTest {
         assertThat(context).doesNotContain(Base64.getEncoder().encodeToString(secretValue.getBytes()));
         assertThat(context).contains("password"); // key names are fine to include
         assertThat(context).contains("values withheld");
+    }
+
+    private void createDeploymentWithInlineCredential(String secretValue) {
+        client.apps().deployments().inNamespace("default").resource(new DeploymentBuilder()
+            .withNewMetadata().withName("api").withNamespace("default")
+                // What `kubectl apply` leaves behind: a JSON copy of the whole manifest.
+                .addToAnnotations("kubectl.kubernetes.io/last-applied-configuration",
+                    "{\"env\":[{\"name\":\"DB_PASSWORD\",\"value\":\"" + secretValue + "\"}]}")
+            .endMetadata()
+            .withNewSpec()
+                .withNewSelector().addToMatchLabels("app", "api").endSelector()
+                .withNewTemplate()
+                    .withNewMetadata().addToLabels("app", "api").endMetadata()
+                    .withNewSpec()
+                        .addNewContainer().withName("api").withImage("api:1")
+                            .addNewEnv().withName("DB_PASSWORD").withValue(secretValue).endEnv()
+                            .addNewEnv().withName("LOG_LEVEL").withValue("debug").endEnv()
+                        .endContainer()
+                        .addNewVolume().withName("tls").withNewSecret().withSecretName("api-tls").endSecret().endVolume()
+                    .endSpec()
+                .endTemplate()
+            .endSpec()
+            .build()).create();
+    }
+
+    @Test
+    void workloadEnvCredentialsNeverEnterTheContext() {
+        createDeploymentWithInlineCredential("hunter2-inline");
+
+        String context = collector.collect(0L, "Deployment", "default", "api");
+
+        // Neither from the pod template's env, nor from kubectl's JSON copy of it.
+        assertThat(context).doesNotContain("hunter2-inline");
+        // The variable's name is what a diagnosis needs; harmless neighbours stay readable.
+        assertThat(context).contains("DB_PASSWORD").contains("LOG_LEVEL").contains("debug");
+    }
+
+    @Test
+    void redactionLeavesTheManifestStructureIntact() {
+        createDeploymentWithInlineCredential("hunter2-inline");
+
+        String context = collector.collect(0L, "Deployment", "default", "api");
+
+        // A reference to a Secret is not a credential, and "which secret does this
+        // mount" is often the whole diagnosis.
+        assertThat(context).contains("secret:\n          secretName: \"api-tls\"");
     }
 
     @Test

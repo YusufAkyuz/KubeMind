@@ -99,7 +99,9 @@ public class ResourceAssistController {
         String system = ANALYZE_SYSTEM.formatted(ns);
         // The pasted manifest is user-authored, possibly copy-pasted from a real
         // Secret — scrub it before it reaches the model, same as everywhere else.
-        String redacted = Redactor.redactText(request.yaml());
+        // Structure-aware, so that hiding a value doesn't turn valid YAML into
+        // something the model then reports as a syntax error.
+        String redacted = ManifestCredentialMask.redactForReading(request.yaml());
         return out -> streamCompletion(out, system, redacted);
     }
 

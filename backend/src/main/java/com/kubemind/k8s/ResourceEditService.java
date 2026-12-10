@@ -4,11 +4,13 @@ import com.kubemind.audit.AuditService;
 import com.kubemind.cluster.ClusterClientFactory;
 import com.kubemind.config.PrivilegedFeatures;
 import io.fabric8.kubernetes.api.model.HasMetadata;
+import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.client.utils.Serialization;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -28,6 +30,9 @@ public class ResourceEditService {
     /** Cluster-scoped kinds editable through the no-namespace route. */
     public static final Set<String> CLUSTER_SCOPED_EDITABLE_KINDS =
         Set.of("Namespace", "ClusterRole", "ClusterRoleBinding");
+
+    /** What `kubectl apply` leaves on an object: a JSON copy of the whole manifest, values included. */
+    private static final String LAST_APPLIED_ANNOTATION = "kubectl.kubernetes.io/last-applied-configuration";
 
     private final ClusterClientFactory clientFactory;
     private final AuditService auditService;
@@ -64,6 +69,13 @@ public class ResourceEditService {
         return clientFactory.getClient(clusterId).resource(lookup).inNamespace(ns).get();
     }
 
+    /**
+     * The live manifest, for viewing and editing. A Secret comes back with its
+     * values masked: this endpoint is open to anyone who can reach the cluster,
+     * and base64 is an encoding, not a secret — unmasked, it was a way around
+     * the ADMIN-only, audited reveal the Secrets page enforces for the very
+     * same data. See {@link #revealYaml} for the audited way in.
+     */
     public String getYaml(long clusterId, String kind, String ns, String name) {
         HasMetadata resource = fetch(clusterId, kind, ns, name);
         if (resource == null) {
@@ -71,7 +83,57 @@ public class ResourceEditService {
         }
         // managedFields is server bookkeeping — pure noise in an editor.
         resource.getMetadata().setManagedFields(null);
+        if (resource instanceof Secret secret) {
+            maskValues(secret);
+        }
         return Serialization.asYaml(resource);
+    }
+
+    /**
+     * A Secret's manifest with its values in the clear — what editing one needs.
+     * ADMIN-only at the controller and audited here, success or failure, under
+     * the same action as the Secrets page's reveal: it is the same disclosure.
+     */
+    public String revealYaml(String username, long clusterId, String kind, String ns, String name) {
+        if (!"Secret".equals(kind)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Only a Secret's YAML is masked — there is nothing to reveal on a " + kind + ".");
+        }
+        String ref = kind + "/" + ns + "/" + name;
+        try {
+            HasMetadata resource = fetch(clusterId, kind, ns, name);
+            if (resource == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, ref + " not found");
+            }
+            resource.getMetadata().setManagedFields(null);
+            String yaml = Serialization.asYaml(resource);
+            auditService.record(username, clusterId, "REVEAL_SECRET", ref, Map.of("view", "yaml"), true, null);
+            return yaml;
+        } catch (Exception e) {
+            auditService.record(username, clusterId, "REVEAL_SECRET", ref, Map.of("view", "yaml"), false, e.getMessage());
+            throw e;
+        }
+    }
+
+    private static void maskValues(Secret secret) {
+        secret.setData(masked(secret.getData()));
+        secret.setStringData(masked(secret.getStringData()));
+        // Only when it's there: adding the annotation to a Secret that never
+        // had it would make the masked view claim kubectl manages the object.
+        Map<String, String> annotations = secret.getMetadata().getAnnotations();
+        if (annotations != null && annotations.containsKey(LAST_APPLIED_ANNOTATION)) {
+            Map<String, String> copy = new LinkedHashMap<>(annotations);
+            copy.put(LAST_APPLIED_ANNOTATION, ManifestValidation.SECRET_VALUE_MASK);
+            secret.getMetadata().setAnnotations(copy);
+        }
+    }
+
+    /** Keys stay: which entries a Secret has is not what the reveal protects. */
+    private static Map<String, String> masked(Map<String, String> values) {
+        if (values == null) return null;
+        Map<String, String> out = new LinkedHashMap<>();
+        values.keySet().forEach(key -> out.put(key, ManifestValidation.SECRET_VALUE_MASK));
+        return out;
     }
 
     public ResourceCreationService.CreatedResourceDto applyYaml(String username, long clusterId,
