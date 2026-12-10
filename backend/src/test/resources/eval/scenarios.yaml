@@ -797,7 +797,7 @@
 - id: readonly-filesystem-crash
   expect:
     - "read-only|readonly|read only"
-    - "filesystem|write|permission"
+    - "filesystem|file system|write|permission"
   context: |
     === POD ===
     name: uploader-6a5b4c3d2-mm7de

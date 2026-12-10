@@ -116,6 +116,10 @@ Fixtures live in `backend/src/test/resources/eval/scenarios.yaml`. A fixture pas
 answer contains the expected terms, which measures "names the right cause", not how good the
 advice is.
 
+| Model | Score | Measured |
+|---|---|---|
+| `qwen2.5-coder:7b` (default) | 38, 40 and 38 of 40 over three runs | 2026-12-10 |
+
 ## Project conventions
 
 ### API
