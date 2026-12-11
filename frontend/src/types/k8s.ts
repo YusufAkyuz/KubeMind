@@ -210,6 +210,8 @@ export interface ServiceResource {
   type: string
   clusterIP: string | null
   ports: string[]
+  /** TCP ports only: a port-forward can't carry UDP. */
+  forwardPorts: { port: number; name: string | null }[]
   selector: Record<string, string>
   creationTimestamp: string | null
   managedBy?: ManagedBy | null

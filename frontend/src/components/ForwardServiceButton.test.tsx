@@ -47,6 +47,15 @@ describe('ForwardServiceButton', () => {
     await waitFor(() => expect(openSpy).toHaveBeenCalledWith('/api/port-forward/s1/', '_blank', 'noopener,noreferrer'))
   })
 
+  it('asks for the port it was given', async () => {
+    mockApi.post.mockResolvedValue({ data: { sessionId: 's1', url: '/api/port-forward/s1/' } })
+    renderWithProviders(<ForwardServiceButton clusterId="0" ns="monitoring" name="grafana" port={9153} label="Forward 9153 (metrics)" />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Forward 9153 (metrics)' }))
+
+    await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith(FORWARD_PATH, null, { params: { port: 9153 } }))
+  })
+
   it('opens nothing and says why when the forward fails', async () => {
     mockApi.post.mockRejectedValue(new Error('400'))
     renderWithProviders(<ForwardServiceButton clusterId="0" ns="monitoring" name="grafana" />)

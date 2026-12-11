@@ -108,7 +108,10 @@ These are **intentional** design decisions, documented so they aren't mistaken f
 
 4. **Port-forward** proxies arbitrary HTTP to a Service's backing pod. It's ADMIN-gated and
    audits session open/close (not the proxied traffic, which is opaque), and is CSRF-exempt
-   on that path because the proxied traffic is arbitrary third-party HTTP.
+   on that path because the proxied traffic is arbitrary third-party HTTP. When the pod behind
+   a session goes away (rollout, delete), the session reopens to another pod of the same Service
+   with the identity that opened it, and that is audited as another `OPEN_PORT_FORWARD`.
+   It carries TCP only, so UDP ports are not offered.
 
 ### Operator responsibilities
 

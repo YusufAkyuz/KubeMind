@@ -80,7 +80,6 @@ export function ServicesPage() {
 
             {canWrite && (
               <div className="pb-3 flex flex-wrap gap-2">
-                <ForwardServiceButton clusterId={clusterId!} ns={selected.namespace} name={selected.name} />
                 <EditYamlButton clusterId={clusterId!} ns={selected.namespace} kind="Service" name={selected.name} />
                 <DeleteResourceButton
                   clusterId={clusterId!} ns={selected.namespace} kind="Service" name={selected.name}
@@ -101,6 +100,27 @@ export function ServicesPage() {
             ) : selected.ports.map((p, i) => (
               <p key={i} className="font-mono text-xs text-gray-700 dark:text-neutral-300 py-0.5">{p}</p>
             ))}
+
+            {/* One button per TCP port: the first port is often not the one to open in a
+                browser (kube-dns: 53/UDP first, metrics on 9153). No selector means no pod
+                to tunnel to, so nothing is offered. */}
+            {canWrite && selected.forwardPorts.length > 0 && Object.keys(selected.selector).length > 0 && (
+              <>
+                <DrawerSection title="Port-forward" />
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {selected.forwardPorts.map((fp) => (
+                    <ForwardServiceButton
+                      key={fp.port}
+                      clusterId={clusterId!}
+                      ns={selected.namespace}
+                      name={selected.name}
+                      port={fp.port}
+                      label={`Forward ${fp.port}${fp.name ? ` (${fp.name})` : ''}`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
 
             {Object.keys(selected.selector).length > 0 && (
               <>
