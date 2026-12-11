@@ -441,12 +441,19 @@ public class KubernetesService {
                         return sb.toString();
                       }).toList()
                     : List.of();
+                List<ServiceDto.ForwardPort> forwardPorts = spec != null && spec.getPorts() != null
+                    ? spec.getPorts().stream()
+                        .filter(p -> p.getPort() != null && PortForwardService.isTcp(p))
+                        .map(p -> new ServiceDto.ForwardPort(p.getPort(), p.getName()))
+                        .toList()
+                    : List.of();
                 return new ServiceDto(
                     s.getMetadata().getName(),
                     s.getMetadata().getNamespace(),
                     spec != null && spec.getType() != null ? spec.getType() : "ClusterIP",
                     spec != null ? spec.getClusterIP() : null,
                     ports,
+                    forwardPorts,
                     spec != null && spec.getSelector() != null ? spec.getSelector() : Map.of(),
                     s.getMetadata().getCreationTimestamp(), ManagedBy.fromMetadata(s.getMetadata()));
             })

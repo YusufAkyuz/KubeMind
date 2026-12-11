@@ -1,6 +1,8 @@
 package com.kubemind.ai;
 
 import com.kubemind.cluster.ClusterClientFactory;
+import io.fabric8.kubernetes.api.model.ContainerStatus;
+import io.fabric8.kubernetes.api.model.OwnerReference;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.Service;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
@@ -8,8 +10,10 @@ import io.fabric8.kubernetes.client.KubernetesClient;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -25,6 +29,9 @@ public class ClusterContextProvider {
     private static final int MAX_UNHEALTHY_PODS = 40;
     private static final int MAX_SERVICES = 60;
     private static final int MAX_DEPLOYMENTS = 60;
+    private static final int MAX_MENTIONED_PODS = 10;
+    /** What can be part of a Kubernetes name; anything else ends one. */
+    private static final Pattern NAME_BOUNDARY = Pattern.compile("[^a-z0-9.-]+");
 
     private final ClusterClientFactory clientFactory;
 
@@ -33,6 +40,15 @@ public class ClusterContextProvider {
     }
 
     public String summarize(long clusterId) {
+        return summarize(clusterId, "");
+    }
+
+    /**
+     * @param conversation recent text from the user. Healthy pods are only counted
+     *                     in the snapshot, so a pod named here gets its own line:
+     *                     otherwise "is my-pod running?" reads as "no such pod".
+     */
+    public String summarize(long clusterId, String conversation) {
         StringBuilder sb = new StringBuilder(2_048);
         try {
             KubernetesClient client = clientFactory.getClient(clusterId);
@@ -62,6 +78,8 @@ public class ClusterContextProvider {
             if (namespaces.size() > MAX_NAMESPACES) {
                 sb.append("… and ").append(namespaces.size() - MAX_NAMESPACES).append(" more\n");
             }
+
+            appendMentionedPods(sb, pods, conversation);
 
             sb.append("\n=== UNHEALTHY PODS (not Running/Succeeded) ===\n");
             List<Pod> unhealthy = pods.stream()
@@ -110,5 +128,65 @@ public class ClusterContextProvider {
         }
         // Defense in depth: nothing here should be secret, but scrub anyway.
         return Redactor.redactText(sb.toString());
+    }
+
+    /**
+     * Pods the user named, by full name or by the name of what runs them
+     * ("checkout-api" matches "checkout-api-7c9d8f6b5-x2k2p"). Whole words only,
+     * so "web" doesn't pull in every pod whose name contains it.
+     */
+    private static void appendMentionedPods(StringBuilder sb, List<Pod> pods, String conversation) {
+        if (conversation == null || conversation.isBlank()) return;
+        var words = java.util.Arrays.stream(NAME_BOUNDARY.split(conversation.toLowerCase(Locale.ROOT)))
+            .map(w -> w.replaceAll("^[.-]+|[.-]+$", ""))
+            .filter(w -> w.length() >= 3)
+            .collect(Collectors.toSet());
+        if (words.isEmpty()) return;
+
+        List<Pod> mentioned = pods.stream()
+            .filter(p -> mentions(words, p.getMetadata().getName()))
+            .limit(MAX_MENTIONED_PODS + 1)
+            .toList();
+        if (mentioned.isEmpty()) return;
+
+        sb.append("\n=== PODS NAMED IN THE QUESTION ===\n");
+        mentioned.stream().limit(MAX_MENTIONED_PODS).forEach(p -> sb.append(describe(p)).append('\n'));
+        if (mentioned.size() > MAX_MENTIONED_PODS) {
+            sb.append("… and more; ask for a narrower name\n");
+        }
+    }
+
+    private static boolean mentions(java.util.Set<String> words, String podName) {
+        if (words.contains(podName)) return true;
+        for (String word : words) {
+            if (podName.startsWith(word + "-")) return true;
+        }
+        return false;
+    }
+
+    private static String describe(Pod pod) {
+        var status = pod.getStatus();
+        List<ContainerStatus> containers = status != null && status.getContainerStatuses() != null
+            ? status.getContainerStatuses() : List.of();
+        long ready = containers.stream().filter(c -> Boolean.TRUE.equals(c.getReady())).count();
+        int restarts = containers.stream().mapToInt(c -> c.getRestartCount() != null ? c.getRestartCount() : 0).sum();
+        List<OwnerReference> owners = pod.getMetadata().getOwnerReferences();
+        String owner = owners == null || owners.isEmpty() ? "none (standalone pod)"
+            : owners.get(0).getKind() + "/" + owners.get(0).getName();
+
+        StringBuilder line = new StringBuilder("- ")
+            .append(pod.getMetadata().getNamespace()).append('/').append(pod.getMetadata().getName())
+            .append(": ").append(status != null && status.getPhase() != null ? status.getPhase() : "Unknown")
+            .append(", ready ").append(ready).append('/').append(containers.size())
+            .append(", restarts ").append(restarts)
+            .append(", node ").append(pod.getSpec() != null && pod.getSpec().getNodeName() != null
+                ? pod.getSpec().getNodeName() : "none")
+            .append(", owner ").append(owner);
+        for (ContainerStatus c : containers) {
+            String waiting = c.getState() != null && c.getState().getWaiting() != null
+                ? c.getState().getWaiting().getReason() : null;
+            if (waiting != null) line.append(", ").append(c.getName()).append(" waiting: ").append(waiting);
+        }
+        return line.toString();
     }
 }
