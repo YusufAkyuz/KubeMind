@@ -10,6 +10,8 @@ import { useNamespacedList, noNamespaceMessage } from '../hooks/useNamespacedLis
 import { CreateResourceButton } from '../components/CreateResourceButton'
 import { DaemonSetActions } from '../components/DaemonSetActions'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
+import { ManagedByBadge } from '../components/ManagedByBadge'
 import { useCanWrite } from '../auth/useCanWrite'
 import { formatAge } from '../utils/format'
 import type { DaemonSet } from '../types/k8s'
@@ -18,7 +20,7 @@ const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'status', label: 'Status' },
   { key: 'ready', label: 'Ready' },
-  { key: 'image', label: 'Image', className: 'hidden lg:table-cell' },
+  { key: 'image', label: 'Image', className: 'hidden @2xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -51,11 +53,11 @@ export function DaemonSetsPage() {
           {data.map((d) => (
             <Tr key={`${d.namespace}/${d.name}`} onClick={() => setSelected(d)}
                 highlighted={selected?.name === d.name && selected?.namespace === d.namespace}>
-              <Td className="font-medium text-gray-900 dark:text-neutral-100">{d.name}</Td>
+              <Td className="font-medium text-gray-900 dark:text-neutral-100">{d.name}<ManagedByBadge managedBy={d.managedBy} /></Td>
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{d.namespace}</Td>}
               <Td><StatusBadge status={status(d)} /></Td>
               <Td className="tabular-nums text-gray-500 dark:text-neutral-400">{d.ready}/{d.desired}</Td>
-              <Td className="hidden lg:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
+              <Td className="hidden @2xl:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
                 {d.image ?? '—'}
               </Td>
               <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(d.creationTimestamp)}</Td>
@@ -69,6 +71,7 @@ export function DaemonSetsPage() {
         {selected && ns && (
           <>
             <div className="pb-3">
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="DaemonSet" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}

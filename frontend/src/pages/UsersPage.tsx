@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiErrorMessage } from '../api/client'
-import { Layout } from '../components/Layout'
+import { SettingsLayout } from '../components/SettingsLayout'
 import { PageHeader } from '../components/PageHeader'
 import { Table, Tr, Td } from '../components/Table'
 import { ErrorBanner } from '../components/ErrorBanner'
@@ -93,7 +93,7 @@ export function UsersPage() {
   }
 
   return (
-    <Layout>
+    <SettingsLayout>
       <PageHeader
         title="Users"
         subtitle="KubeMind logins. ADMIN can write anywhere and manage users/terminals. USER is limited to that cluster's own kubeconfig permissions — KubeMind never grants more than the cluster itself allows."
@@ -160,7 +160,7 @@ export function UsersPage() {
                     <button
                       onClick={() => setDeleting(u)}
                       className="rounded-md border border-red-200 dark:border-red-500/30 px-2.5 py-1 text-xs text-red-600 dark:text-red-400
-                                 hover:bg-red-50 transition-colors"
+                                 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
                     >
                       Delete
                     </button>
@@ -350,6 +350,6 @@ export function UsersPage() {
         onConfirm={deleteUser}
         onClose={() => setDeleting(null)}
       />
-    </Layout>
+    </SettingsLayout>
   )
 }

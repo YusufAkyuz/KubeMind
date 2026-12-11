@@ -101,3 +101,13 @@ describe('Sidebar — namespaces query guard', () => {
     await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/clusters/5/namespaces'))
   })
 })
+
+describe('Sidebar — settings entry', () => {
+  it('is one link, lit on every settings tab', async () => {
+    stubEndpoints([USER_CLUSTER], true)
+    const { findByRole, queryByRole } = renderWithProviders(<Sidebar />, { route: '/settings/users' })
+
+    expect(await findByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
+    expect(queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+  })
+})

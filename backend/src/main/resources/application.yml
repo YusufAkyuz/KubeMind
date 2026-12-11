@@ -18,7 +18,7 @@ spring:
   mvc:
     async:
       # Streaming AI responses (chat, draft, analyze, edit-with-AI) hold the request thread
-      # open for as long as Ollama takes to generate. Tomcat/Spring's own default (30s) is
+      # open for as long as the model takes to generate. Tomcat/Spring's own default (30s) is
       # comfortably shorter than a long response from a local 7B model, especially once RAG
       # reference material grows the prompt — that mid-stream cutoff is what an
       # InterruptedException with no message downstream in AiStreaming means.
@@ -36,11 +36,32 @@ spring:
   flyway:
     enabled: true
   ai:
+    model:
+      # Each Spring AI starter switches itself ON when its line is missing here, so
+      # every kind of model the openai starter brings has to be named.
+      # Chat is built by AiModelFactory, because it can be changed while running.
+      chat: none
+      # Always local: the pgvector column (768) is sized for this embedding model.
+      embedding: ollama
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+    retry:
+      # Blocking calls (Explain) only, and only on a 5xx. The library's default of 10
+      # attempts would leave someone waiting several minutes for an error message.
+      max-attempts: 3
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 4s
     ollama:
       base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
       init:
         pull-model-strategy: never
       chat:
+        # Read by AiProvider and AiModelFactory, not by Spring AI.
         options:
           model: ${OLLAMA_MODEL:qwen2.5-coder:7b}
           temperature: 0.2
@@ -76,6 +97,21 @@ kubemind:
   admin:
     username: ${KUBEMIND_ADMIN_USERNAME:admin}
     password: ${KUBEMIND_ADMIN_PASSWORD:}
+  ai:
+    # Who answers Explain, chat and the YAML helpers: ollama | openai | anthropic.
+    # "openai" covers any server with an OpenAI-compatible API. Anything but ollama
+    # sends redacted cluster context outside this install — see AiProvider.
+    # Referenced by name for the same spring-dotenv reason as the OIDC block below.
+    # Blank: an admin chooses on the AI settings page, starting from Ollama. Set
+    # (even to ollama): this block decides and that page is read-only.
+    provider: ${KUBEMIND_AI_PROVIDER:}
+    # The next three apply to openai/anthropic; Ollama keeps its OLLAMA_* variables.
+    api-key: ${KUBEMIND_AI_API_KEY:}
+    model: ${KUBEMIND_AI_MODEL:}
+    base-url: ${KUBEMIND_AI_BASE_URL:}
+    # The incident summary written by the 15-minute profile job, with nobody asking.
+    # Blank: on while the model is on the private network, off once it isn't.
+    background-summaries: ${KUBEMIND_AI_BACKGROUND_SUMMARIES:}
   encryption:
     # base64-encoded 32 bytes (openssl rand -base64 32). Empty -> remote cluster
     # registration is disabled; the built-in local cluster keeps working.

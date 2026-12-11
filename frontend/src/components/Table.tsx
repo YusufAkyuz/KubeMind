@@ -19,9 +19,11 @@ interface Props {
 }
 
 export function Table({ columns, children, minWidth = '600px' }: Props) {
+  // A container, so columns hide by the room the table has (`@2xl:table-cell`)
+  // and not by screen width: an open drawer or chat panel takes half of it.
   return (
-    <div className="overflow-x-auto rounded-xl ring-1 ring-gray-200 dark:ring-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
-      <table className="w-full text-sm" style={{ minWidth }}>
+    <div className="@container overflow-x-auto rounded-xl ring-1 ring-gray-200 dark:ring-neutral-800 bg-white dark:bg-neutral-900 shadow-sm">
+      <table className="w-full text-sm [&_td:first-child]:min-w-40" style={{ minWidth }}>
         <thead>
           <tr className="border-b border-gray-200 dark:border-neutral-800 bg-gray-50/60 dark:bg-neutral-800/40">
             {columns.map((col) => (

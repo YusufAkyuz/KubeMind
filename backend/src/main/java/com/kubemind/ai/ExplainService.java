@@ -1,8 +1,8 @@
 package com.kubemind.ai;
 
 import com.kubemind.k8s.ResourceEditService;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,28 +17,27 @@ import java.util.HexFormat;
 @Service
 public class ExplainService {
 
+    private static final Logger log = LoggerFactory.getLogger(ExplainService.class);
+
     private final PodContextCollector podContextCollector;
     private final ResourceContextCollector resourceContextCollector;
     private final AiDiagnosisRepository repository;
     private final ClusterProfileService clusterProfileService;
     private final RagService ragService;
-    private final ChatClient chatClient;
-    private final String model;
+    private final AiModels models;
 
     public ExplainService(PodContextCollector podContextCollector,
                           ResourceContextCollector resourceContextCollector,
                           AiDiagnosisRepository repository,
                           ClusterProfileService clusterProfileService,
                           RagService ragService,
-                          ChatClient chatClient,
-                          @Value("${spring.ai.ollama.chat.options.model}") String model) {
+                          AiModels models) {
         this.podContextCollector = podContextCollector;
         this.resourceContextCollector = resourceContextCollector;
         this.repository = repository;
         this.clusterProfileService = clusterProfileService;
         this.ragService = ragService;
-        this.chatClient = chatClient;
-        this.model = model;
+        this.models = models;
     }
 
     public record ExplainResult(String explanation, boolean cached, String model, Instant createdAt, String stateHash) {}
@@ -69,7 +68,11 @@ public class ExplainService {
 
     private ExplainResult explain(long clusterId, String kind, String namespace, String name,
                                   String context, String liveEnrichment) {
-        String stateHash = sha256(context);
+        AiModels.Active ai = models.current();
+        AiProvider provider = ai.provider();
+        // Scoped to the model and the prompt as well as the state: after changing
+        // either, the old answer would otherwise keep coming back as if it were current.
+        String stateHash = sha256(provider.cacheScope() + "\n" + AiConfig.SYSTEM_PROMPT + "\n" + context);
 
         var cachedDiagnosis = repository.findFirstByStateHash(stateHash);
         if (cachedDiagnosis.isPresent()) {
@@ -92,23 +95,24 @@ public class ExplainService {
 
         String explanation;
         try {
-            explanation = chatClient.prompt().user(promptContext).call().content();
+            explanation = ai.client().prompt().user(promptContext).call().content();
         } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "AI model is unavailable. Is Ollama running? (" + e.getMessage() + ")");
+            log.warn("Explain failed: {}", AiFailure.forLog(e));
+            AiFailure failure = AiFailure.of(e, provider);
+            throw new ResponseStatusException(failure.status(), failure.message());
         }
         if (explanation == null || explanation.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI model returned an empty response");
         }
 
-        var diagnosis = new AiDiagnosis(clusterId, kind, namespace, name, stateHash, promptContext, explanation, model);
+        var diagnosis = new AiDiagnosis(clusterId, kind, namespace, name, stateHash, promptContext, explanation, provider.model());
         try {
             diagnosis = repository.save(diagnosis);
         } catch (DataIntegrityViolationException e) {
             // Concurrent request cached the same state first — serve our fresh result anyway.
         }
         ragService.indexDiagnosisBestEffort(clusterId, "diag-" + stateHash, kind + "/" + namespace + "/" + name, explanation);
-        return new ExplainResult(explanation, false, model,
+        return new ExplainResult(explanation, false, provider.model(),
             diagnosis.getCreatedAt() != null ? diagnosis.getCreatedAt() : Instant.now(), stateHash);
     }
 

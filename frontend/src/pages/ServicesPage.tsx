@@ -13,6 +13,8 @@ import { ForwardServiceButton } from '../components/ForwardServiceButton'
 import { ServiceIngressLinks } from '../components/ServiceIngressLinks'
 import { DeleteResourceButton } from '../components/DeleteResourceButton'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
+import { ManagedByBadge } from '../components/ManagedByBadge'
 import { useCanWrite } from '../auth/useCanWrite'
 import { formatAge } from '../utils/format'
 import type { ServiceResource } from '../types/k8s'
@@ -20,7 +22,7 @@ import type { ServiceResource } from '../types/k8s'
 const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'type', label: 'Type' },
-  { key: 'clusterIP', label: 'Cluster IP', className: 'hidden md:table-cell' },
+  { key: 'clusterIP', label: 'Cluster IP', className: 'hidden @[600px]:table-cell' },
   { key: 'ports', label: 'Ports' },
   { key: 'age', label: 'Age' },
 ]
@@ -48,10 +50,10 @@ export function ServicesPage() {
           {data.map((s) => (
             <Tr key={`${s.namespace}/${s.name}`} onClick={() => setSelected(s)}
                 highlighted={selected?.name === s.name && selected?.namespace === s.namespace}>
-              <Td className="font-medium text-gray-900 dark:text-neutral-100">{s.name}</Td>
+              <Td className="font-medium text-gray-900 dark:text-neutral-100">{s.name}<ManagedByBadge managedBy={s.managedBy} /></Td>
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{s.namespace}</Td>}
               <Td className="text-gray-500 dark:text-neutral-400">{s.type}</Td>
-              <Td className="hidden md:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500">{s.clusterIP ?? '—'}</Td>
+              <Td className="hidden @[600px]:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500">{s.clusterIP ?? '—'}</Td>
               <Td className="font-mono text-xs text-gray-500 dark:text-neutral-400">{s.ports.join(', ') || '—'}</Td>
               <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(s.creationTimestamp)}</Td>
             </Tr>
@@ -64,6 +66,7 @@ export function ServicesPage() {
         {selected && ns && (
           <>
             <div className="pb-3">
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="Service" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}
@@ -77,7 +80,6 @@ export function ServicesPage() {
 
             {canWrite && (
               <div className="pb-3 flex flex-wrap gap-2">
-                <ForwardServiceButton clusterId={clusterId!} ns={selected.namespace} name={selected.name} />
                 <EditYamlButton clusterId={clusterId!} ns={selected.namespace} kind="Service" name={selected.name} />
                 <DeleteResourceButton
                   clusterId={clusterId!} ns={selected.namespace} kind="Service" name={selected.name}
@@ -98,6 +100,27 @@ export function ServicesPage() {
             ) : selected.ports.map((p, i) => (
               <p key={i} className="font-mono text-xs text-gray-700 dark:text-neutral-300 py-0.5">{p}</p>
             ))}
+
+            {/* One button per TCP port: the first port is often not the one to open in a
+                browser (kube-dns: 53/UDP first, metrics on 9153). No selector means no pod
+                to tunnel to, so nothing is offered. */}
+            {canWrite && selected.forwardPorts.length > 0 && Object.keys(selected.selector).length > 0 && (
+              <>
+                <DrawerSection title="Port-forward" />
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {selected.forwardPorts.map((fp) => (
+                    <ForwardServiceButton
+                      key={fp.port}
+                      clusterId={clusterId!}
+                      ns={selected.namespace}
+                      name={selected.name}
+                      port={fp.port}
+                      label={`Forward ${fp.port}${fp.name ? ` (${fp.name})` : ''}`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
 
             {Object.keys(selected.selector).length > 0 && (
               <>

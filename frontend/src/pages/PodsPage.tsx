@@ -17,6 +17,7 @@ import { formatAge } from '../utils/format'
 import { IconTerminal } from '../components/Icons'
 import { ChangeEffectNotice } from '../components/ChangeEffectNotice'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
 import { CreateResourceButton } from '../components/CreateResourceButton'
 import type { Pod, PodMetrics } from '../types/k8s'
 
@@ -25,10 +26,10 @@ const COLUMNS = [
   { key: 'status', label: 'Status' },
   { key: 'ready', label: 'Ready' },
   { key: 'restarts', label: 'Restarts' },
-  { key: 'cpu', label: 'CPU', className: 'hidden lg:table-cell' },
-  { key: 'memory', label: 'Memory', className: 'hidden lg:table-cell' },
-  { key: 'node', label: 'Node', className: 'hidden lg:table-cell' },
-  { key: 'ip', label: 'IP', className: 'hidden xl:table-cell' },
+  { key: 'cpu', label: 'CPU', className: 'hidden @2xl:table-cell' },
+  { key: 'memory', label: 'Memory', className: 'hidden @2xl:table-cell' },
+  { key: 'node', label: 'Node', className: 'hidden @2xl:table-cell' },
+  { key: 'ip', label: 'IP', className: 'hidden @4xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -124,10 +125,10 @@ export function PodsPage() {
                     {pod.restartCount}
                   </span>
                 </Td>
-                <Td className="hidden lg:table-cell text-gray-500 dark:text-neutral-400">{metricsByName.get(pod.name)?.cpuUsage ?? '—'}</Td>
-                <Td className="hidden lg:table-cell text-gray-500 dark:text-neutral-400">{metricsByName.get(pod.name)?.memoryUsage ?? '—'}</Td>
-                <Td className="hidden lg:table-cell text-gray-400 dark:text-neutral-500 text-xs">{pod.nodeName ?? '—'}</Td>
-                <Td className="hidden xl:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500">{pod.podIP ?? '—'}</Td>
+                <Td className="hidden @2xl:table-cell text-gray-500 dark:text-neutral-400">{metricsByName.get(pod.name)?.cpuUsage ?? '—'}</Td>
+                <Td className="hidden @2xl:table-cell text-gray-500 dark:text-neutral-400">{metricsByName.get(pod.name)?.memoryUsage ?? '—'}</Td>
+                <Td className="hidden @2xl:table-cell text-gray-400 dark:text-neutral-500 text-xs">{pod.nodeName ?? '—'}</Td>
+                <Td className="hidden @4xl:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500">{pod.podIP ?? '—'}</Td>
                 <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(pod.creationTimestamp)}</Td>
               </Tr>
             )
@@ -156,6 +157,7 @@ export function PodsPage() {
                 clusterId={clusterId!}
                 resourceRef={`Pod/${selected.namespace}/${selected.name}`}
               />
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="Pod" name={selected.name} />
               <ExplainPanel
                     key={`${clusterId}/${selected.namespace}/${selected.name}`}
                     clusterId={clusterId!}
@@ -190,7 +192,7 @@ export function PodsPage() {
                     <button
                       onClick={() => setDeleteOpen(true)}
                       className="rounded-md border border-red-200 dark:border-red-500/30 px-3 py-1.5 text-xs font-medium
-                                 text-red-600 dark:text-red-400 hover:bg-red-50 transition-colors"
+                                 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
                     >
                       Delete pod
                     </button>

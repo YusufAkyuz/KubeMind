@@ -13,6 +13,7 @@ import { deleteChatSession, fetchTranscript, renameChatSession, useChatSessions,
 import { useRightReserve } from '../layout/RightReserveContext'
 import { AiFeedbackButtons } from './AiFeedbackButtons'
 import { randomId } from '../utils/id'
+import { AiDataNotice, AiDisclaimer } from './AiNotice'
 import type { Cluster } from '../types/k8s'
 
 /**
@@ -286,7 +287,7 @@ export function ChatWidget() {
   return (
     <>
       {/* Launcher — compact circle so it never crowds page controls */}
-      {/* z-[25] sits above ordinary page content but below the detail drawer (z-30) — when
+      {/* z-[25] sits above ordinary page content but below the detail drawer (z-41) — when
           a drawer is open it naturally covers this corner instead of overlapping it. */}
       {!chatPanel.isOpen && (
         <button
@@ -305,8 +306,7 @@ export function ChatWidget() {
       {/* Full-height sliding panel — anchored right, pushes page content aside via the
           spacer Layout.tsx reserves (chatPanel.width). Deliberately spans the full
           viewport height (z-[45], above the terminal dock's z-40) instead of stopping
-          above the docked terminal — simpler and more predictable than trying to tile
-          two independently-resizable right/bottom panels around each other. */}
+          above the docked terminal; the dock ends at this panel's left edge. */}
       <div
         role="dialog"
         aria-modal="false"
@@ -460,7 +460,8 @@ export function ChatWidget() {
               {streaming ? <IconSpinner className="w-4 h-4" /> : 'Send'}
             </button>
           </div>
-          <p className="mt-1.5 text-[10px] text-gray-400 dark:text-neutral-500">AI-generated — verify before acting.</p>
+          <AiDisclaimer className="mt-1.5 text-[10px]" />
+          <AiDataNotice typed className="mt-0.5 text-[10px]" />
         </div>
         </>
         )}

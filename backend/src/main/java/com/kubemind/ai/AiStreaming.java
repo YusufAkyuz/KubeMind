@@ -20,29 +20,18 @@ final class AiStreaming {
     }
 
     /**
-     * Writes a user-facing fallback message after the model call failed, distinguishing a
-     * request-timeout interruption (a long response got cut off — see
-     * spring.mvc.async.request-timeout) from Ollama being genuinely unreachable. Never
-     * throws: if the connection is already gone, writing the fallback fails too, and letting
-     * that escape would hit Spring's generic exception handler after the response is already
-     * committed to a non-JSON content type — producing a second, more confusing error on top
-     * of the first.
+     * Writes a user-facing fallback message after the model call failed — see
+     * {@link AiFailure} for what it says. Never throws: if the connection is
+     * already gone, writing the fallback fails too, and letting that escape would
+     * hit Spring's generic exception handler after the response is already
+     * committed to a non-JSON content type — producing a second, more confusing
+     * error on top of the first.
      */
-    static void writeFallbackSafely(OutputStream out, Throwable cause) {
-        String message = isInterrupted(cause)
-            ? "\n\n[The response took too long and was interrupted. Try a shorter question, or ask again.]"
-            : "\n\n[The AI service is unavailable. Is Ollama running?]";
+    static void writeFallbackSafely(OutputStream out, Throwable cause, AiProvider provider) {
         try {
-            writeChunk(out, message);
+            writeChunk(out, "\n\n[" + AiFailure.of(cause, provider).message() + "]");
         } catch (Exception writeFailure) {
             // Nothing more we can do — the client is already gone.
         }
-    }
-
-    private static boolean isInterrupted(Throwable cause) {
-        for (Throwable t = cause; t != null; t = t.getCause()) {
-            if (t instanceof InterruptedException) return true;
-        }
-        return false;
     }
 }

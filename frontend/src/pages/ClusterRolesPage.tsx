@@ -17,7 +17,7 @@ import type { ClusterRole } from '../types/k8s'
 
 const COLUMNS = [
   { key: 'name', label: 'Name' },
-  { key: 'rules', label: 'Rules', className: 'hidden md:table-cell' },
+  { key: 'rules', label: 'Rules', className: 'hidden @[600px]:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -53,7 +53,7 @@ export function ClusterRolesPage() {
             {visible.map((cr) => (
               <Tr key={cr.name} onClick={() => setSelected(cr)} highlighted={selected?.name === cr.name}>
                 <Td className="font-medium text-gray-900 dark:text-neutral-100">{cr.name}</Td>
-                <Td className="hidden md:table-cell text-gray-500 dark:text-neutral-400 tabular-nums">{cr.rules.length}</Td>
+                <Td className="hidden @[600px]:table-cell text-gray-500 dark:text-neutral-400 tabular-nums">{cr.rules.length}</Td>
                 <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(cr.creationTimestamp)}</Td>
               </Tr>
             ))}

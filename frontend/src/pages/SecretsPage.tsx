@@ -11,6 +11,7 @@ import { CreateResourceButton } from '../components/CreateResourceButton'
 import { EditYamlButton } from '../components/EditYamlButton'
 import { DeleteResourceButton } from '../components/DeleteResourceButton'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
 import { useAuth } from '../auth/AuthContext'
 import { useCanWrite } from '../auth/useCanWrite'
 import { formatAge } from '../utils/format'
@@ -74,6 +75,7 @@ export function SecretsPage() {
         {selected && ns && (
           <>
             <div className="pb-3">
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="Secret" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}
@@ -100,7 +102,7 @@ export function SecretsPage() {
 
             <DrawerSection title={`Data (${selected.keys.length})`} />
             {selected.keys.map((key) => (
-              <div key={key} className="flex items-center justify-between gap-3 py-1.5 border-b border-gray-50 last:border-0">
+              <div key={key} className="flex items-center justify-between gap-3 py-1.5 border-b border-gray-50 dark:border-neutral-800/60 last:border-0">
                 <span className="font-mono text-xs font-medium text-gray-700 dark:text-neutral-300 truncate">{key}</span>
                 <span className="font-mono text-xs text-gray-400 dark:text-neutral-500 break-all text-right">
                   {reveal.data ? (reveal.data[key] ?? '—') : '••••••••'}
@@ -113,8 +115,8 @@ export function SecretsPage() {
                 <button
                   onClick={() => reveal.mutate()}
                   disabled={reveal.isPending}
-                  className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs font-medium
-                             text-amber-800 hover:bg-amber-100 disabled:opacity-50 transition-colors"
+                  className="rounded-lg border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs font-medium
+                             text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20 disabled:opacity-50 transition-colors"
                 >
                   {reveal.isPending ? 'Revealing…' : 'Reveal values'}
                 </button>

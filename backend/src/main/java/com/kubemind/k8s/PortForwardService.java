@@ -4,6 +4,8 @@ import com.kubemind.audit.AuditService;
 import com.kubemind.cluster.ClusterClientFactory;
 import io.fabric8.kubernetes.api.model.IntOrString;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.ServicePort;
+import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.LocalPortForward;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,6 +17,7 @@ import org.springframework.security.authentication.event.LogoutSuccessEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -24,8 +27,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -56,6 +61,8 @@ public class PortForwardService {
     private static final Logger log = LoggerFactory.getLogger(PortForwardService.class);
     private static final Duration IDLE_TIMEOUT = Duration.ofMinutes(15);
     private static final Duration TLS_PROBE_TIMEOUT = Duration.ofSeconds(3);
+    /** How often a request may ask the cluster whether the pod behind a tunnel is still there. */
+    static final Duration POD_CHECK_INTERVAL = Duration.ofSeconds(2);
     // Long enough for a new tab to load, short enough that a link copied out of
     // a log or browser history is useless.
     static final Duration HANDOFF_TTL = Duration.ofSeconds(60);
@@ -71,10 +78,21 @@ public class PortForwardService {
      * redeeming the handoff token, which was only ever given to the owner. Both
      * are kept as SHA-256 hashes.
      */
-    private record Session(String owner, long clusterId, LocalPortForward forward, boolean tls,
-                           AtomicReference<Instant> lastAccess,
+    private record Session(String owner, long clusterId, AtomicReference<Tunnel> tunnel, Origin origin,
+                           AtomicReference<Instant> lastAccess, AtomicReference<Instant> lastPodCheck,
                            AtomicReference<byte[]> handoffTokenHash, Instant handoffExpiresAt,
                            AtomicReference<byte[]> cookieSecretHash) {}
+
+    /** One pod's tunnel. Replaced, not repaired, when that pod goes away. */
+    record Tunnel(String podName, LocalPortForward forward, boolean tls) {}
+
+    /**
+     * What the session forwards, so a tunnel can be reopened to another pod of
+     * the same Service. The client is the one the session was opened with: the
+     * owner's own identity, even on a session's own origin, where no KubeMind
+     * login arrives to build one from.
+     */
+    private record Origin(KubernetesClient client, String namespace, String serviceName, int servicePort) {}
 
     /** Where the proxy should send a session's traffic, and in which scheme. */
     public record Target(InetAddress address, int port, boolean tls) {}
@@ -117,29 +135,17 @@ public class PortForwardService {
                     "Service has no selector — can't resolve a backing pod (headless/manual-endpoints services aren't supported)");
             }
 
-            Pod pod = client.pods().inNamespace(ns).withLabels(selector).list().getItems().stream()
-                .filter(p -> p.getStatus() != null && "Running".equals(p.getStatus().getPhase()))
-                .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "No Running pod found behind this service"));
+            ServicePort servicePort = chooseServicePort(svc, requestedPort);
+            Pod pod = pickPod(client, ns, selector).orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE, "No Running pod found behind this service"));
+            int targetPort = resolveTargetPort(servicePort, pod);
+            Tunnel tunnel = openTunnel(client, ns, pod, targetPort);
 
-            int targetPort = resolveTargetPort(svc, pod, requestedPort);
-
-            // Loopback explicitly: Fabric8's portForward(int) binds the wildcard
-            // address, which leaves the tunnel open on this pod's own IP — any
-            // workload in the cluster could connect to it and reach the target
-            // without logging in or owning the session.
-            LocalPortForward forward = client.pods().inNamespace(ns).withName(pod.getMetadata().getName())
-                .portForward(targetPort, InetAddress.getLoopbackAddress(), 0);
-
-            // Probed once here rather than guessed from port names: plenty of
-            // pods (argocd-server, dashboards) serve TLS on a port named "http".
-            boolean tls = TunnelTls.speaksTls(forward.getLocalAddress(), forward.getLocalPort(), TLS_PROBE_TIMEOUT);
-
-            OpenedSession opened = registerSession(username, clusterId, forward, tls);
+            OpenedSession opened = registerSession(username, clusterId, tunnel,
+                new Origin(client, ns, serviceName, servicePort.getPort()));
 
             auditService.record(username, clusterId, "OPEN_PORT_FORWARD", ref,
-                Map.of("pod", pod.getMetadata().getName(), "port", targetPort, "tls", tls,
+                Map.of("pod", pod.getMetadata().getName(), "port", targetPort, "tls", tunnel.tls(),
                        "ownOrigin", properties.subdomainsEnabled()), true, null);
 
             return opened;
@@ -152,13 +158,18 @@ public class PortForwardService {
         }
     }
 
-    /** Registers an already-open tunnel as a session and says where the browser should open it. */
+    /** Registers an already-open tunnel, which can't be reopened elsewhere, as a session. */
     OpenedSession registerSession(String username, long clusterId, LocalPortForward forward, boolean tls) {
+        return registerSession(username, clusterId, new Tunnel(null, forward, tls), null);
+    }
+
+    /** Registers an already-open tunnel as a session and says where the browser should open it. */
+    private OpenedSession registerSession(String username, long clusterId, Tunnel tunnel, Origin origin) {
         String sessionId = UUID.randomUUID().toString();
         Instant now = clock.instant();
         String handoffToken = properties.subdomainsEnabled() ? randomSecret() : null;
-        sessions.put(sessionId, new Session(username, clusterId, forward, tls,
-            new AtomicReference<>(now),
+        sessions.put(sessionId, new Session(username, clusterId, new AtomicReference<>(tunnel), origin,
+            new AtomicReference<>(now), new AtomicReference<>(now),
             new AtomicReference<>(handoffToken == null ? null : sha256(handoffToken)),
             now.plus(HANDOFF_TTL),
             new AtomicReference<>()));
@@ -169,17 +180,74 @@ public class PortForwardService {
         return new OpenedSession(sessionId, url);
     }
 
-    /** Prefers an explicit ?port= request; otherwise the service's first port, resolving a named targetPort against the pod's containers. */
-    private int resolveTargetPort(io.fabric8.kubernetes.api.model.Service svc, Pod pod, Integer requestedPort) {
+    /**
+     * The requested port, or else the first TCP one. A tunnel carries TCP only:
+     * forwarding a UDP port (kube-dns lists 53/UDP first) reached whatever TCP
+     * listener shared the number, or nothing.
+     */
+    static ServicePort chooseServicePort(io.fabric8.kubernetes.api.model.Service svc, Integer requestedPort) {
         var ports = svc.getSpec().getPorts();
         if (ports == null || ports.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Service defines no ports");
         }
-        var chosen = requestedPort != null
-            ? ports.stream().filter(p -> p.getPort() != null && p.getPort().equals(requestedPort)).findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Service has no port " + requestedPort))
-            : ports.get(0);
+        if (requestedPort == null) {
+            return ports.stream().filter(PortForwardService::isTcp).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Service has no TCP port. Port-forward carries TCP only."));
+        }
+        // The same number can be listed for UDP and TCP (53 in kube-dns): take the TCP one.
+        List<ServicePort> matching = ports.stream()
+            .filter(p -> p.getPort() != null && p.getPort().equals(requestedPort)).toList();
+        if (matching.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Service has no port " + requestedPort);
+        }
+        return matching.stream().filter(PortForwardService::isTcp).findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Port " + requestedPort + " is " + matching.get(0).getProtocol() + ". Port-forward carries TCP only."));
+    }
 
+    static boolean isTcp(ServicePort port) {
+        return port.getProtocol() == null || "TCP".equalsIgnoreCase(port.getProtocol());
+    }
+
+    /**
+     * A pod that can take traffic, as the Service itself would choose one: ready
+     * first, and never one already shutting down — mid-rollout both are
+     * "Running". A running pod that isn't ready is the fallback, since a
+     * failing readiness probe is often exactly what someone forwards to look at.
+     */
+    static Optional<Pod> pickPod(KubernetesClient client, String ns, Map<String, String> selector) {
+        return client.pods().inNamespace(ns).withLabels(selector).list().getItems().stream()
+            .filter(PortForwardService::usable)
+            .min(Comparator.comparing(p -> ready(p) ? 0 : 1));
+    }
+
+    static boolean usable(Pod pod) {
+        return pod.getMetadata().getDeletionTimestamp() == null
+            && pod.getStatus() != null && "Running".equals(pod.getStatus().getPhase());
+    }
+
+    private static boolean ready(Pod pod) {
+        return pod.getStatus().getConditions() != null && pod.getStatus().getConditions().stream()
+            .anyMatch(c -> "Ready".equals(c.getType()) && "True".equals(c.getStatus()));
+    }
+
+    /** Package-private and overridable so a test can stand in for the WebSocket tunnel. */
+    Tunnel openTunnel(KubernetesClient client, String ns, Pod pod, int targetPort) throws IOException {
+        // Loopback explicitly: Fabric8's portForward(int) binds the wildcard
+        // address, which leaves the tunnel open on this pod's own IP — any
+        // workload in the cluster could connect to it and reach the target
+        // without logging in or owning the session.
+        LocalPortForward forward = client.pods().inNamespace(ns).withName(pod.getMetadata().getName())
+            .portForward(targetPort, InetAddress.getLoopbackAddress(), 0);
+        // Probed rather than guessed from port names: plenty of pods
+        // (argocd-server, dashboards) serve TLS on a port named "http".
+        boolean tls = TunnelTls.speaksTls(forward.getLocalAddress(), forward.getLocalPort(), TLS_PROBE_TIMEOUT);
+        return new Tunnel(pod.getMetadata().getName(), forward, tls);
+    }
+
+    /** Resolves a named targetPort against the pod's containers. */
+    private static int resolveTargetPort(ServicePort chosen, Pod pod) {
         IntOrString target = chosen.getTargetPort();
         if (target == null) return chosen.getPort();
         if (target.getIntVal() != null) return target.getIntVal();
@@ -206,7 +274,54 @@ public class PortForwardService {
         Session s = sessions.get(sessionId);
         if (s == null || !s.owner().equals(username)) return null;
         s.lastAccess().set(clock.instant());
-        return target(s);
+        return liveTarget(sessionId, s);
+    }
+
+    /**
+     * Where to send this request, after making sure the tunnel's pod is still
+     * there. A tunnel goes to one pod, and when a rollout or a delete replaces
+     * it, every later request failed until someone opened a new Forward. Asked
+     * at most every {@link #POD_CHECK_INTERVAL}, so a page's burst of asset
+     * requests costs one lookup; a request inside that window can still hit the
+     * old pod, and the next one gets the new.
+     */
+    private Target liveTarget(String sessionId, Session s) {
+        Origin origin = s.origin();
+        Instant now = clock.instant();
+        Instant checked = s.lastPodCheck().get();
+        if (origin == null || now.isBefore(checked.plus(POD_CHECK_INTERVAL))
+            || !s.lastPodCheck().compareAndSet(checked, now)) {
+            return target(s);
+        }
+        synchronized (s) {
+            Tunnel current = s.tunnel().get();
+            try {
+                Pod pod = origin.client().pods().inNamespace(origin.namespace()).withName(current.podName()).get();
+                if (pod != null && usable(pod)) return target(s);
+
+                var svc = origin.client().services().inNamespace(origin.namespace())
+                    .withName(origin.serviceName()).get();
+                Map<String, String> selector = svc != null && svc.getSpec() != null ? svc.getSpec().getSelector() : null;
+                if (selector == null || selector.isEmpty()) return target(s);
+                Optional<Pod> next = pickPod(origin.client(), origin.namespace(), selector);
+                if (next.isEmpty()) return target(s); // nothing better; the request fails as before
+
+                int targetPort = resolveTargetPort(chooseServicePort(svc, origin.servicePort()), next.get());
+                Tunnel replacement = openTunnel(origin.client(), origin.namespace(), next.get(), targetPort);
+                s.tunnel().set(replacement);
+                closeQuietly(current);
+                log.info("Port-forward {}: pod {} is gone, reopened to {}", sessionId, current.podName(),
+                    replacement.podName());
+                auditService.record(s.owner(), s.clusterId(), "OPEN_PORT_FORWARD",
+                    "Service/" + origin.namespace() + "/" + origin.serviceName(),
+                    Map.of("pod", replacement.podName(), "port", targetPort, "tls", replacement.tls(),
+                           "reconnectedFrom", current.podName()), true, null);
+            } catch (Exception e) {
+                // Keep the old tunnel: the request fails with the proxy's own message.
+                log.warn("Port-forward {}: could not check or reopen the tunnel: {}", sessionId, e.getMessage());
+            }
+            return target(s);
+        }
     }
 
     /**
@@ -238,7 +353,7 @@ public class PortForwardService {
         byte[] expected = s.cookieSecretHash().get();
         if (expected == null || !MessageDigest.isEqual(expected, sha256(secret))) return null;
         s.lastAccess().set(clock.instant());
-        return target(s);
+        return liveTarget(sessionId, s);
     }
 
     /** Silently does nothing for an unknown or someone else's session. */
@@ -285,12 +400,17 @@ public class PortForwardService {
     }
 
     private static Target target(Session s) {
-        return new Target(s.forward().getLocalAddress(), s.forward().getLocalPort(), s.tls());
+        Tunnel t = s.tunnel().get();
+        return new Target(t.forward().getLocalAddress(), t.forward().getLocalPort(), t.tls());
     }
 
     private void closeQuietly(Session s) {
+        closeQuietly(s.tunnel().get());
+    }
+
+    private void closeQuietly(Tunnel t) {
         try {
-            s.forward().close();
+            t.forward().close();
         } catch (Exception e) {
             log.warn("Failed to close port-forward: {}", e.getMessage());
         }

@@ -5,6 +5,7 @@ import type { TerminalSession } from './TerminalPanelContext'
 import { useWsTerminal } from '../hooks/useWsTerminal'
 import type { TerminalConnState } from '../hooks/useWsTerminal'
 import { IconChevronDown, IconTerminal, IconX } from '../components/Icons'
+import { useRightReserve } from '../layout/RightReserveContext'
 
 function buildWsUrl(session: TerminalSession): string {
   if (session.type === 'pod') {
@@ -38,6 +39,7 @@ function riskMessage(session: TerminalSession): string | null {
  */
 export function TerminalPanel() {
   const { sessions, activeId, isMinimized, height, activate, closeSession, toggleMinimize, setHeight, setContainer } = useTerminalPanel()
+  const rightReserve = useRightReserve()
   const dragState = useRef<{ startY: number; startHeight: number } | null>(null)
   const [connStates, setConnStates] = useState<Record<string, TerminalConnState>>({})
 
@@ -64,8 +66,12 @@ export function TerminalPanel() {
 
   return (
     <div
-      className="fixed bottom-0 left-0 lg:left-64 right-0 z-40 flex flex-col bg-neutral-950 border-t border-neutral-800 shadow-[0_-4px_24px_rgba(0,0,0,0.3)]"
-      style={{ height: isMinimized ? 40 : height }}
+      className="scheme-dark fixed bottom-0 left-0 lg:left-64 right-0 lg:right-[var(--dock-right)] z-40 flex flex-col bg-neutral-950 border-t border-neutral-800 shadow-[0_-4px_24px_rgba(0,0,0,0.3)]"
+      style={{
+        height: isMinimized ? 40 : height,
+        // Ends where an open drawer or chat panel begins.
+        '--dock-right': rightReserve.reservedWidth,
+      } as React.CSSProperties}
     >
       {!isMinimized && (
         <div

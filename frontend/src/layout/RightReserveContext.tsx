@@ -8,6 +8,9 @@ interface RightReserveContextValue {
    *  concurrently-open panel — to shrink themselves instead of running underneath. */
   register: (id: string, widthPx: number) => void
   total: number
+  /** `total` as a CSS width, capped so that what shrinks keeps 20rem next to the
+   *  16rem sidebar: partly covered is better than squeezed into a sliver. */
+  reservedWidth: string
 }
 
 const RightReserveContext = createContext<RightReserveContextValue | null>(null)
@@ -30,7 +33,11 @@ export function RightReserveProvider({ children }: { children: ReactNode }) {
 
   const total = useMemo(() => Object.values(reservations).reduce((max, w) => Math.max(max, w), 0), [reservations])
 
-  const value = useMemo(() => ({ register, total }), [register, total])
+  const value = useMemo(() => ({
+    register,
+    total,
+    reservedWidth: `min(${total}px, max(0px, 100vw - 36rem))`,
+  }), [register, total])
 
   return <RightReserveContext.Provider value={value}>{children}</RightReserveContext.Provider>
 }

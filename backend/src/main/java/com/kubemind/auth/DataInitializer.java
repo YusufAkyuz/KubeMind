@@ -50,7 +50,7 @@ public class DataInitializer implements CommandLineRunner {
         // able to log in, with no way back short of editing the table by hand.
         //
         // The trade-off, deliberately taken: a password changed through the
-        // Users page reverts to the configured one on the next restart. That is
+        // Users page (AccountService refuses it for this account) reverts to the configured one on the next restart. That is
         // recoverable; being locked out of your own installation is not.
         if (!"local".equals(existing.getIdentityProvider())) {
             // An SSO-provisioned account of the same name must never be handed a

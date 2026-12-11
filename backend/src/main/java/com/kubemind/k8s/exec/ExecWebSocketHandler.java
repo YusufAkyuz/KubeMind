@@ -123,6 +123,11 @@ public class ExecWebSocketHandler extends TextWebSocketHandler {
             watches.put(session.getId(), watch);
             auditService.record(username, clusterId, "EXEC_POD", ref,
                 Map.of("container", containerName), true, null);
+            if (!session.isOpen()) {
+                // Closed while connecting, before there was a watch to close.
+                afterConnectionClosed(session, CloseStatus.NORMAL);
+                return;
+            }
 
             // Pump pod output → browser.
             Thread.ofVirtual().name("exec-out/" + pod).start(() -> pumpOutput(session, watch));

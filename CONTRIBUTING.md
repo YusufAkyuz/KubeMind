@@ -90,9 +90,9 @@ cd backend && mvn test
 cd frontend && npm run build && npm test
 ```
 
-There is also an **AI eval harness** that scores the "Explain" prompt/model against ~33
+There is also an **AI eval harness** that scores the "Explain" prompt/model against 41
 broken-resource fixtures. It needs a running Ollama and is **not** part of normal `mvn test`.
-Run it before and after any prompt or model change and compare scores:
+Run it before and after any prompt, model or redaction change and compare scores:
 
 ```bash
 cd backend
@@ -100,7 +100,25 @@ mvn test -Dtest=EvalHarness -Deval=true                    # full run (~10 min)
 mvn test -Dtest=EvalHarness -Deval=true -Deval.filter=oom  # subset by scenario id
 ```
 
-Fixtures live in `backend/src/test/resources/eval/scenarios.yaml`.
+To score a hosted model, set the app's own variables for the command. This sends 41 requests
+on your account; the fixtures are invented, so no cluster data is involved:
+
+```bash
+KUBEMIND_AI_PROVIDER=anthropic KUBEMIND_AI_API_KEY=... KUBEMIND_AI_MODEL=... \
+  mvn test -Dtest=EvalHarness -Deval=true
+```
+
+Only the environment counts here; `backend/.env` is ignored, so a local run can't turn into a
+billed one. Each run prints its token use and saves every answer under `backend/target/eval/`.
+Answers vary between runs, so a difference of a fixture or two means little on its own.
+
+Fixtures live in `backend/src/test/resources/eval/scenarios.yaml`. A fixture passes when the
+answer contains the expected terms and none of its `reject` terms, which measures "names the right cause", not how good the
+advice is.
+
+| Model | Score | Measured |
+|---|---|---|
+| `qwen2.5-coder:7b` (default) | 41 of 41 in each of three runs | 2026-12-10 |
 
 ## Project conventions
 
@@ -158,7 +176,7 @@ These are non-negotiable:
 - **AI explains, drafts, and edits text — it never calls the Kubernetes API.** It only
   produces text a human reviews and applies. Render an "AI-generated — verify before acting"
   disclaimer wherever output is shown.
-- Keep the model behind Spring AI's `ChatClient` so a hosted provider can be swapped in
+- Keep the model behind Spring AI's `ChatClient` so the configured provider can change
   without touching callers.
 
 ## Branching model

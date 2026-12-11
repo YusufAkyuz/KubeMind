@@ -12,6 +12,8 @@ import { CreateResourceButton } from '../components/CreateResourceButton'
 import { EditYamlButton } from '../components/EditYamlButton'
 import { DeleteResourceButton } from '../components/DeleteResourceButton'
 import { ExplainPanel } from '../components/ExplainPanel'
+import { ManagementCard } from '../components/ManagementCard'
+import { ManagedByBadge } from '../components/ManagedByBadge'
 import { useCanWrite } from '../auth/useCanWrite'
 import { formatAge } from '../utils/format'
 import type { CronJob } from '../types/k8s'
@@ -21,7 +23,7 @@ const COLUMNS = [
   { key: 'schedule', label: 'Schedule' },
   { key: 'status', label: 'Status' },
   { key: 'active', label: 'Active' },
-  { key: 'image', label: 'Image', className: 'hidden lg:table-cell' },
+  { key: 'image', label: 'Image', className: 'hidden @2xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -48,12 +50,12 @@ export function CronJobsPage() {
           {data.map((c) => (
             <Tr key={`${c.namespace}/${c.name}`} onClick={() => setSelected(c)}
                 highlighted={selected?.name === c.name && selected?.namespace === c.namespace}>
-              <Td className="font-medium text-gray-900 dark:text-neutral-100">{c.name}</Td>
+              <Td className="font-medium text-gray-900 dark:text-neutral-100">{c.name}<ManagedByBadge managedBy={c.managedBy} /></Td>
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{c.namespace}</Td>}
               <Td className="font-mono text-xs text-gray-500 dark:text-neutral-400">{c.schedule ?? '—'}</Td>
               <Td><StatusBadge status={c.suspended ? 'Pending' : 'Ready'} /></Td>
               <Td className="tabular-nums text-gray-500 dark:text-neutral-400">{c.activeJobs}</Td>
-              <Td className="hidden lg:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
+              <Td className="hidden @2xl:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
                 {c.image ?? '—'}
               </Td>
               <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(c.creationTimestamp)}</Td>
@@ -67,6 +69,7 @@ export function CronJobsPage() {
         {selected && ns && (
           <>
             <div className="pb-3">
+              <ManagementCard clusterId={clusterId!} namespace={selected.namespace} kind="CronJob" name={selected.name} />
               <ExplainPanel
                 key={`${clusterId}/${selected.namespace}/${selected.name}`}
                 clusterId={clusterId!}

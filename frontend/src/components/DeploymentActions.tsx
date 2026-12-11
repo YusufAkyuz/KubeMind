@@ -28,9 +28,10 @@ export function DeploymentActions({ clusterId, namespace, deployment, onActionDo
         resourceName={deployment.name}
         currentReplicas={deployment.desiredReplicas}
         readyReplicas={deployment.readyReplicas}
+        target={{ clusterId, ns: namespace, kind: 'Deployment', name: deployment.name }}
         onScaled={refresh}
       />
-      <RestartButton endpoint={`${base}/restart`} resourceName={deployment.name} onRestarted={refresh} />
+      <RestartButton endpoint={`${base}/restart`} resourceName={deployment.name} target={{ clusterId, ns: namespace, kind: 'Deployment', name: deployment.name }} onRestarted={refresh} />
       <EditYamlButton clusterId={clusterId} ns={namespace} kind="Deployment" name={deployment.name} onApplied={refresh} />
       <DeleteResourceButton clusterId={clusterId} ns={namespace} kind="Deployment" name={deployment.name} onDeleted={refresh} />
     </div>

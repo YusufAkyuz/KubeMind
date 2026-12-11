@@ -1,6 +1,7 @@
 package com.kubemind.ai;
 
 import com.kubemind.cluster.ClusterClientFactory;
+import com.kubemind.gitops.GitOpsService;
 import com.kubemind.k8s.ResourceEditService;
 import io.fabric8.kubernetes.api.model.Event;
 import io.fabric8.kubernetes.api.model.HasMetadata;
@@ -27,10 +28,13 @@ public class ResourceContextCollector {
 
     private final ClusterClientFactory clientFactory;
     private final ResourceEditService resourceEditService;
+    private final GitOpsService gitOpsService;
 
-    public ResourceContextCollector(ClusterClientFactory clientFactory, ResourceEditService resourceEditService) {
+    public ResourceContextCollector(ClusterClientFactory clientFactory, ResourceEditService resourceEditService,
+                                    GitOpsService gitOpsService) {
         this.clientFactory = clientFactory;
         this.resourceEditService = resourceEditService;
+        this.gitOpsService = gitOpsService;
     }
 
     /** @return the redacted context, or null if the resource does not exist. */
@@ -51,7 +55,10 @@ public class ResourceContextCollector {
             sb.append("(values withheld — Secret data is never sent to the AI)\n");
         } else {
             resource.getMetadata().setManagedFields(null);
-            sb.append(Redactor.redactText(Serialization.asYaml(resource))).append('\n');
+            // Not Redactor.redactText: on YAML it misses a container's inline
+            // `name: DB_PASSWORD` / `value: ...` pair, and breaks the structure
+            // around anything it does match.
+            sb.append(ManifestCredentialMask.redactForReading(Serialization.asYaml(resource))).append('\n');
         }
 
         if ("Service".equals(kind) && resource instanceof Service service) {
@@ -60,6 +67,7 @@ public class ResourceContextCollector {
         if ("PersistentVolumeClaim".equals(kind) && resource instanceof PersistentVolumeClaim pvc) {
             appendVolumeInfo(sb, clusterId, pvc);
         }
+        ManagementContext.append(sb, gitOpsService, clusterId, kind, namespace, name);
 
         List<Event> events = clientFactory.getClient(clusterId).resources(Event.class)
             .inNamespace(namespace).list().getItems().stream()

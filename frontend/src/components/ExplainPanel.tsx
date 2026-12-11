@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import { formatAge } from '../utils/format'
 import { renderLiteMarkdown } from '../utils/markdownLite'
 import { AiFeedbackButtons } from './AiFeedbackButtons'
+import { AiDataNotice, AiDisclaimer } from './AiNotice'
 
 interface ExplainResponse {
   explanation: string
@@ -62,9 +63,12 @@ export function ExplainPanel({ clusterId, namespace, kind, name }: Props) {
       {/* Body */}
       <div className="px-4 py-3">
         {!mutation.data && !mutation.isPending && !mutation.isError && (
-          <p className="text-sm text-gray-400 dark:text-neutral-500">
-            Ask the AI to analyze this {kind.toLowerCase()}'s state{kind === 'Pod' ? ', events, and recent logs' : ' and recent events'}.
-          </p>
+          <>
+            <p className="text-sm text-gray-400 dark:text-neutral-500">
+              Ask the AI to analyze this {kind.toLowerCase()}'s state{kind === 'Pod' ? ', events, and recent logs' : ' and recent events'}.
+            </p>
+            <AiDataNotice className="mt-1.5 text-xs" />
+          </>
         )}
 
         {mutation.isPending && (
@@ -83,7 +87,7 @@ export function ExplainPanel({ clusterId, namespace, kind, name }: Props) {
           <>
             <div className="space-y-2">{renderLiteMarkdown(mutation.data.explanation)}</div>
             <div className="mt-3 pt-3 border-t border-gray-100 dark:border-neutral-800 flex items-center justify-between">
-              <p className="text-xs text-gray-400 dark:text-neutral-500">AI-generated — verify before acting.</p>
+              <AiDisclaimer />
               <AiFeedbackButtons clusterId={clusterId} surface="EXPLAIN" contextHash={mutation.data.stateHash} />
             </div>
           </>

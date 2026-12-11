@@ -9,6 +9,12 @@ public record ServiceDto(
     String type,
     String clusterIP,
     List<String> ports,
+    /** The TCP ports, the only ones a port-forward can carry; the UI offers Forward for each. */
+    List<ForwardPort> forwardPorts,
     Map<String, String> selector,
-    String creationTimestamp
-) {}
+    String creationTimestamp,
+    /** Which tool owns this object, from its own markers — see ManagedBy; null when none. */
+    ManagedBy managedBy
+) {
+    public record ForwardPort(int port, String name) {}
+}

@@ -17,8 +17,8 @@ import type { ClusterRoleBinding } from '../types/k8s'
 
 const COLUMNS = [
   { key: 'name', label: 'Name' },
-  { key: 'roleRef', label: 'Role ref', className: 'hidden md:table-cell' },
-  { key: 'subjects', label: 'Subjects', className: 'hidden lg:table-cell' },
+  { key: 'roleRef', label: 'Role ref', className: 'hidden @[600px]:table-cell' },
+  { key: 'subjects', label: 'Subjects', className: 'hidden @2xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -54,8 +54,8 @@ export function ClusterRoleBindingsPage() {
             {visible.map((crb) => (
               <Tr key={crb.name} onClick={() => setSelected(crb)} highlighted={selected?.name === crb.name}>
                 <Td className="font-medium text-gray-900 dark:text-neutral-100">{crb.name}</Td>
-                <Td className="hidden md:table-cell font-mono text-xs text-gray-500 dark:text-neutral-400">{crb.roleRefKind}/{crb.roleRefName}</Td>
-                <Td className="hidden lg:table-cell text-gray-500 dark:text-neutral-400 tabular-nums">{crb.subjects.length}</Td>
+                <Td className="hidden @[600px]:table-cell font-mono text-xs text-gray-500 dark:text-neutral-400">{crb.roleRefKind}/{crb.roleRefName}</Td>
+                <Td className="hidden @2xl:table-cell text-gray-500 dark:text-neutral-400 tabular-nums">{crb.subjects.length}</Td>
                 <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(crb.creationTimestamp)}</Td>
               </Tr>
             ))}

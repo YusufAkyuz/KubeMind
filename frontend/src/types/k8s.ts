@@ -135,6 +135,7 @@ export interface Deployment {
   strategy: string
   image: string | null
   creationTimestamp: string | null
+  managedBy?: ManagedBy | null
 }
 
 export interface ConfigMap {
@@ -143,6 +144,7 @@ export interface ConfigMap {
   data: Record<string, string>
   binaryDataCount: number
   creationTimestamp: string | null
+  managedBy?: ManagedBy | null
 }
 
 export interface Secret {
@@ -161,6 +163,7 @@ export interface StatefulSet {
   serviceName: string | null
   image: string | null
   creationTimestamp: string | null
+  managedBy?: ManagedBy | null
 }
 
 export interface DaemonSet {
@@ -171,6 +174,7 @@ export interface DaemonSet {
   available: number
   image: string | null
   creationTimestamp: string | null
+  managedBy?: ManagedBy | null
 }
 
 export interface Job {
@@ -185,6 +189,7 @@ export interface Job {
   startTime: string | null
   completionTime: string | null
   creationTimestamp: string | null
+  managedBy?: ManagedBy | null
 }
 
 export interface CronJob {
@@ -196,6 +201,7 @@ export interface CronJob {
   image: string | null
   lastScheduleTime: string | null
   creationTimestamp: string | null
+  managedBy?: ManagedBy | null
 }
 
 export interface ServiceResource {
@@ -204,8 +210,11 @@ export interface ServiceResource {
   type: string
   clusterIP: string | null
   ports: string[]
+  /** TCP ports only: a port-forward can't carry UDP. */
+  forwardPorts: { port: number; name: string | null }[]
   selector: Record<string, string>
   creationTimestamp: string | null
+  managedBy?: ManagedBy | null
 }
 
 export interface IngressRule {
@@ -220,6 +229,7 @@ export interface Ingress {
   className: string | null
   rules: IngressRule[]
   creationTimestamp: string | null
+  managedBy?: ManagedBy | null
 }
 
 /** A browsable URL for a Service through one of its Ingresses. */
@@ -273,6 +283,7 @@ export interface Hpa {
   currentCpuPercent: number | null
   targetCpuPercent: number | null
   creationTimestamp: string | null
+  managedBy?: ManagedBy | null
 }
 
 // ── Access Control (RBAC) — see AccessControlController ────────────────────────
@@ -414,4 +425,37 @@ export interface HelmChart {
   version: string
   appVersion: string
   description: string
+}
+
+/** Which tool owns an object, from its own labels/annotations (see backend ManagedBy). */
+export interface ManagedBy {
+  tool: 'ArgoCD' | 'Flux' | 'Helm'
+  kind: string
+  namespace: string | null
+  name: string
+}
+
+/** What happens to a change made to an object outside the tool that owns it. */
+export type ManualChanges =
+  | 'REVERTED_AUTOMATICALLY'
+  | 'OVERWRITTEN_ON_NEXT_SYNC'
+  | 'OVERWRITTEN_ON_NEXT_UPGRADE'
+  | 'KEPT_WHILE_SUSPENDED'
+  | 'UNKNOWN'
+  | 'KEPT'
+
+/** GET .../resources/{kind}/{name}/management — see backend gitops.ManagementDto. */
+export interface Management {
+  tool: ManagedBy['tool'] | null
+  ownerKind: string | null
+  ownerNamespace: string | null
+  ownerName: string | null
+  via: string | null
+  source: { repoUrl: string | null; path: string | null; chart: string | null; revision: string | null } | null
+  policy: { autoSync: boolean; selfHeal: boolean; prune: boolean; suspended: boolean; interval: string | null } | null
+  syncStatus: string | null
+  resourceStatus: string | null
+  ignoredFields: string[]
+  manualChanges: ManualChanges
+  consoleUrl: string | null
 }

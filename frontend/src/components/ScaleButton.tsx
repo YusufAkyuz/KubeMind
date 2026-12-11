@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { api, apiErrorMessage } from '../api/client'
 import { Modal } from './Modal'
 import { useToast } from './Toast'
+import { ManagedChangeWarning } from './ManagedChangeWarning'
+import type { ActionTarget } from '../utils/management'
 
 interface Props {
   /** Full POST path, e.g. `/clusters/0/namespaces/ns/deployments/x/scale`. */
@@ -9,11 +11,12 @@ interface Props {
   resourceName: string
   currentReplicas: number
   readyReplicas: number
+  target?: ActionTarget
   onScaled?: () => void
 }
 
 /** Self-contained "Scale" button + modal, reusable across Deployment/StatefulSet. */
-export function ScaleButton({ endpoint, resourceName, currentReplicas, readyReplicas, onScaled }: Props) {
+export function ScaleButton({ endpoint, resourceName, currentReplicas, readyReplicas, target, onScaled }: Props) {
   const [open, setOpen] = useState(false)
   const [replicas, setReplicas] = useState(currentReplicas)
   const [busy, setBusy] = useState(false)
@@ -69,6 +72,7 @@ export function ScaleButton({ endpoint, resourceName, currentReplicas, readyRepl
                          focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />
           </div>
+          {target && <ManagedChangeWarning {...target} action="scale" />}
           {replicas === 0 && (
             <p className="text-xs text-amber-600 dark:text-amber-400">Scaling to 0 stops all its pods.</p>
           )}

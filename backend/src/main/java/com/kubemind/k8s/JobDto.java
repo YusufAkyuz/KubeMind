@@ -11,5 +11,7 @@ public record JobDto(
     String image,
     String startTime,
     String completionTime,
-    String creationTimestamp
+    String creationTimestamp,
+    /** Which tool owns this object, from its own markers — see ManagedBy; null when none. */
+    ManagedBy managedBy
 ) {}

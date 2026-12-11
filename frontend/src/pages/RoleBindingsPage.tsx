@@ -18,8 +18,8 @@ import type { RoleBinding } from '../types/k8s'
 
 const COLUMNS = [
   { key: 'name', label: 'Name' },
-  { key: 'roleRef', label: 'Role ref', className: 'hidden md:table-cell' },
-  { key: 'subjects', label: 'Subjects', className: 'hidden lg:table-cell' },
+  { key: 'roleRef', label: 'Role ref', className: 'hidden @[600px]:table-cell' },
+  { key: 'subjects', label: 'Subjects', className: 'hidden @2xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -54,8 +54,8 @@ export function RoleBindingsPage() {
                   highlighted={selected?.name === rb.name && selected?.namespace === rb.namespace}>
                 <Td className="font-medium text-gray-900 dark:text-neutral-100">{rb.name}</Td>
                 {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{rb.namespace}</Td>}
-                <Td className="hidden md:table-cell font-mono text-xs text-gray-500 dark:text-neutral-400">{rb.roleRefKind}/{rb.roleRefName}</Td>
-                <Td className="hidden lg:table-cell text-gray-500 dark:text-neutral-400 tabular-nums">{rb.subjects.length}</Td>
+                <Td className="hidden @[600px]:table-cell font-mono text-xs text-gray-500 dark:text-neutral-400">{rb.roleRefKind}/{rb.roleRefName}</Td>
+                <Td className="hidden @2xl:table-cell text-gray-500 dark:text-neutral-400 tabular-nums">{rb.subjects.length}</Td>
                 <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(rb.creationTimestamp)}</Td>
               </Tr>
             ))}

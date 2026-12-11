@@ -5,6 +5,12 @@
    this custom variant makes it respond to the class instead. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Scrollbars and native controls are drawn by the browser, which doesn't know
+   about our class. Surfaces that are dark in both themes (terminal, code
+   blocks) say so themselves with `scheme-dark`. */
+:root { color-scheme: light; }
+:root.dark { color-scheme: dark; }
+
 /* Toast enters from the top-right corner it's anchored to (see components/Toast.tsx). */
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(-8px); }

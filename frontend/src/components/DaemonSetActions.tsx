@@ -24,7 +24,7 @@ export function DaemonSetActions({ clusterId, namespace, daemonSet, onActionDone
 
   return (
     <div className="flex flex-wrap gap-2">
-      <RestartButton endpoint={`${base}/restart`} resourceName={daemonSet.name} onRestarted={refresh} />
+      <RestartButton endpoint={`${base}/restart`} resourceName={daemonSet.name} target={{ clusterId, ns: namespace, kind: 'DaemonSet', name: daemonSet.name }} onRestarted={refresh} />
       <EditYamlButton clusterId={clusterId} ns={namespace} kind="DaemonSet" name={daemonSet.name} onApplied={refresh} />
       <DeleteResourceButton clusterId={clusterId} ns={namespace} kind="DaemonSet" name={daemonSet.name} onDeleted={refresh} />
     </div>

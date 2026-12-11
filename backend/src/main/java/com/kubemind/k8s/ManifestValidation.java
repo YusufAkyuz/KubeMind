@@ -14,7 +14,7 @@ import java.util.Set;
  * required name, namespace must match — apply everywhere a user submits
  * raw YAML.
  */
-final class ManifestValidation {
+public final class ManifestValidation {
 
     /** Well-known apiVersion per kind, used to build minimal "lookup" manifests. */
     static final Map<String, String> KIND_API_VERSIONS = Map.ofEntries(
@@ -54,6 +54,21 @@ final class ManifestValidation {
             .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
+    /**
+     * How Edit-with-AI marks a credential it hid from the model:
+     * {@code __KUBEMIND_REDACTED_<n>__} (see ai/ManifestCredentialMask). Declared
+     * here, not there, because this package is the one that must refuse to write
+     * it — and k8s doesn't depend on ai.
+     */
+    public static final String MASK_PLACEHOLDER_PREFIX = "__KUBEMIND_REDACTED_";
+
+    /**
+     * What the YAML view shows where a Secret's values are (see
+     * {@link ResourceEditService#getYaml}). It is a stand-in for display, never
+     * a value: a Secret that still contains it must not be written.
+     */
+    static final String SECRET_VALUE_MASK = "[REDACTED]";
+
     private ManifestValidation() {}
 
     record Identity(String kind, String name) {}
@@ -82,6 +97,16 @@ final class ManifestValidation {
         if (yaml == null || yaml.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Manifest is empty");
         }
+        // The server puts the real values back before an AI edit reaches the
+        // editor, so one of these only survives when the model mangled or
+        // invented it. Applying it would write the placeholder over the
+        // credential it stands for (same rule as masked Helm values).
+        if (yaml.contains(MASK_PLACEHOLDER_PREFIX)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "This manifest contains a " + MASK_PLACEHOLDER_PREFIX + "n__ placeholder left by Edit with AI, "
+                + "where a credential was hidden from the model. Put the real value back before applying, "
+                + "or the placeholder would overwrite it.");
+        }
 
         GenericKubernetesResource parsed;
         try {
@@ -100,6 +125,16 @@ final class ManifestValidation {
         if (parsed.getMetadata() == null || parsed.getMetadata().getName() == null
             || parsed.getMetadata().getName().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "metadata.name is required");
+        }
+
+        // Belt and braces behind the editor's "reveal before you save" flow, the
+        // same way masked Helm values are refused: saving the view as shown
+        // would replace every credential in the Secret with the mask.
+        if ("Secret".equals(kind) && yaml.contains(SECRET_VALUE_MASK)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "This Secret still has " + SECRET_VALUE_MASK + " where its values are hidden. An admin can reveal "
+                + "them in the editor; otherwise replace each one with the value it should have. Saving it as "
+                + "shown would overwrite the real values with the mask.");
         }
 
         return parsed;
@@ -133,6 +168,11 @@ final class ManifestValidation {
             + "kind: " + kind + "\n"
             + "metadata:\n"
             + "  name: " + name + "\n";
+    }
+
+    /** The apiVersion this app reads a kind under, or null for a kind it doesn't know. */
+    public static String knownApiVersion(String kind) {
+        return KIND_API_VERSIONS.get(kind);
     }
 
     private static String apiVersionFor(String kind) {

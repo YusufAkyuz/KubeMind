@@ -68,7 +68,7 @@ export function Layout({ children }: Props) {
           it. Full-width overlay on mobile instead. */}
       <div
         className="hidden lg:block shrink-0 transition-[width] duration-200 ease-in-out"
-        style={{ width: rightReserve.total }}
+        style={{ width: rightReserve.reservedWidth }}
         aria-hidden="true"
       />
     </div>

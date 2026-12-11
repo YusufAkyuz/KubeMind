@@ -8,6 +8,7 @@ import io.fabric8.kubernetes.api.model.PersistentVolumeClaimBuilder;
 import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.SecretBuilder;
 import io.fabric8.kubernetes.api.model.ServiceBuilder;
+import io.fabric8.kubernetes.api.model.apps.DeploymentBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +32,7 @@ class ResourceContextCollectorTest {
         var factory = mock(ClusterClientFactory.class);
         when(factory.getClient(0L)).thenReturn(client);
         var editService = new ResourceEditService(factory, mock(com.kubemind.audit.AuditService.class), new com.kubemind.config.PrivilegedFeatures(true));
-        collector = new ResourceContextCollector(factory, editService);
+        collector = new ResourceContextCollector(factory, editService, new com.kubemind.gitops.GitOpsService(factory));
     }
 
     @Test
@@ -50,6 +51,52 @@ class ResourceContextCollectorTest {
         assertThat(context).doesNotContain(Base64.getEncoder().encodeToString(secretValue.getBytes()));
         assertThat(context).contains("password"); // key names are fine to include
         assertThat(context).contains("values withheld");
+    }
+
+    private void createDeploymentWithInlineCredential(String secretValue) {
+        client.apps().deployments().inNamespace("default").resource(new DeploymentBuilder()
+            .withNewMetadata().withName("api").withNamespace("default")
+                // What `kubectl apply` leaves behind: a JSON copy of the whole manifest.
+                .addToAnnotations("kubectl.kubernetes.io/last-applied-configuration",
+                    "{\"env\":[{\"name\":\"DB_PASSWORD\",\"value\":\"" + secretValue + "\"}]}")
+            .endMetadata()
+            .withNewSpec()
+                .withNewSelector().addToMatchLabels("app", "api").endSelector()
+                .withNewTemplate()
+                    .withNewMetadata().addToLabels("app", "api").endMetadata()
+                    .withNewSpec()
+                        .addNewContainer().withName("api").withImage("api:1")
+                            .addNewEnv().withName("DB_PASSWORD").withValue(secretValue).endEnv()
+                            .addNewEnv().withName("LOG_LEVEL").withValue("debug").endEnv()
+                        .endContainer()
+                        .addNewVolume().withName("tls").withNewSecret().withSecretName("api-tls").endSecret().endVolume()
+                    .endSpec()
+                .endTemplate()
+            .endSpec()
+            .build()).create();
+    }
+
+    @Test
+    void workloadEnvCredentialsNeverEnterTheContext() {
+        createDeploymentWithInlineCredential("hunter2-inline");
+
+        String context = collector.collect(0L, "Deployment", "default", "api");
+
+        // Neither from the pod template's env, nor from kubectl's JSON copy of it.
+        assertThat(context).doesNotContain("hunter2-inline");
+        // The variable's name is what a diagnosis needs; harmless neighbours stay readable.
+        assertThat(context).contains("DB_PASSWORD").contains("LOG_LEVEL").contains("debug");
+    }
+
+    @Test
+    void redactionLeavesTheManifestStructureIntact() {
+        createDeploymentWithInlineCredential("hunter2-inline");
+
+        String context = collector.collect(0L, "Deployment", "default", "api");
+
+        // A reference to a Secret is not a credential, and "which secret does this
+        // mount" is often the whole diagnosis.
+        assertThat(context).contains("secret:\n          secretName: \"api-tls\"");
     }
 
     @Test
@@ -124,5 +171,49 @@ class ResourceContextCollectorTest {
         String context = collector.collect(0L, "PersistentVolumeClaim", "default", "data-pvc");
 
         assertThat(context).contains("pv-1").contains("Bound").contains("Retain");
+    }
+
+    /**
+     * Without this the model's natural advice — edit or scale it with kubectl —
+     * is wrong for anything Argo CD self-heals. The repo URL is redacted: one
+     * with credentials in it is as much a secret as any env var.
+     */
+    @Test
+    void tellsTheModelWhoManagesTheResourceWithoutLeakingRepoCredentials() {
+        client.configMaps().inNamespace("web").resource(new ConfigMapBuilder()
+            .withNewMetadata().withName("settings").withNamespace("web")
+                .addToAnnotations("argocd.argoproj.io/tracking-id", "web:/ConfigMap:web/settings").endMetadata()
+            .addToData("mode", "prod").build()).create();
+        var appContext = new io.fabric8.kubernetes.client.dsl.base.ResourceDefinitionContext.Builder()
+            .withGroup("argoproj.io").withVersion("v1alpha1").withKind("Application").withPlural("applications")
+            .withNamespaced(true).build();
+        client.genericKubernetesResources(appContext).inNamespace("argocd").resource(
+            new io.fabric8.kubernetes.api.model.GenericKubernetesResourceBuilder()
+                .withApiVersion("argoproj.io/v1alpha1").withKind("Application")
+                .withNewMetadata().withName("web").withNamespace("argocd").endMetadata()
+                .addToAdditionalProperties("spec", java.util.Map.of(
+                    "destination", java.util.Map.of("namespace", "web"),
+                    "source", java.util.Map.of("repoURL", "https://deploy:s3cr3t-token@git.example.com/apps.git",
+                        "path", "web", "targetRevision", "main"),
+                    "syncPolicy", java.util.Map.of("automated", java.util.Map.of("selfHeal", true))))
+                .build()).create();
+
+        String context = collector.collect(0L, "ConfigMap", "web", "settings");
+
+        assertThat(context)
+            .contains("=== MANAGED BY ===")
+            .contains("Argo CD Application argocd/web")
+            .contains("path web @ main")
+            .contains("reverted automatically by Argo CD")
+            .doesNotContain("s3cr3t-token");
+    }
+
+    @Test
+    void saysNothingAboutManagementForAnUnmanagedResource() {
+        client.configMaps().inNamespace("web").resource(new ConfigMapBuilder()
+            .withNewMetadata().withName("plain").withNamespace("web").endMetadata()
+            .addToData("a", "b").build()).create();
+
+        assertThat(collector.collect(0L, "ConfigMap", "web", "plain")).doesNotContain("MANAGED BY");
     }
 }
