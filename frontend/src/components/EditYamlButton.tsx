@@ -169,7 +169,7 @@ export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) 
           {loading && <p className="text-sm text-gray-400 dark:text-neutral-500">Loading manifest…</p>}
 
           {!loading && hiddenValues && (
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-500/10 px-3 py-2">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2">
               <p className="text-xs text-amber-800 dark:text-amber-300">
                 This Secret&apos;s values are hidden.{' '}
                 {isAdmin
@@ -182,7 +182,7 @@ export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) 
                   // Revealing reloads the manifest; edits made on the masked copy would be lost.
                   disabled={revealing || aiEditing || applying || changeCount > 0}
                   title={changeCount > 0 ? 'Undo your edits first — revealing reloads the manifest' : undefined}
-                  className="shrink-0 rounded-md border border-amber-300 bg-white dark:bg-neutral-900 px-2.5 py-1.5 text-xs font-medium
+                  className="shrink-0 rounded-md border border-amber-300 dark:border-amber-500/30 bg-white dark:bg-neutral-900 px-2.5 py-1.5 text-xs font-medium
                              text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20
                              disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
@@ -266,7 +266,7 @@ export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) 
                   value={yaml}
                   onChange={(e) => setYaml(e.target.value)}
                   spellCheck={false}
-                  className="w-full h-[45vh] rounded-md border border-neutral-800 bg-neutral-950 text-neutral-100
+                  className="w-full h-[45vh] rounded-md border border-neutral-800 scheme-dark bg-neutral-950 text-neutral-100
                              font-mono text-xs leading-5 p-3 resize-none
                              focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />

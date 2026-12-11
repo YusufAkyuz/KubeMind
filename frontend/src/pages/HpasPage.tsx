@@ -21,7 +21,7 @@ const COLUMNS = [
   { key: 'status', label: 'Status' },
   { key: 'target', label: 'Target' },
   { key: 'replicas', label: 'Replicas' },
-  { key: 'cpu', label: 'CPU', className: 'hidden lg:table-cell' },
+  { key: 'cpu', label: 'CPU', className: 'hidden @2xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -67,7 +67,7 @@ export function HpasPage() {
               <Td className="tabular-nums text-gray-500 dark:text-neutral-400">
                 {h.currentReplicas} / {h.minReplicas}–{h.maxReplicas}
               </Td>
-              <Td className="hidden lg:table-cell tabular-nums text-gray-400 dark:text-neutral-500">
+              <Td className="hidden @2xl:table-cell tabular-nums text-gray-400 dark:text-neutral-500">
                 {cpuDisplay(h)}
               </Td>
               <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(h.creationTimestamp)}</Td>

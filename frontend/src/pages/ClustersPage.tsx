@@ -108,7 +108,7 @@ function PendingRequests() {
                   onClick={() => rejectMutation.mutate(p.id)}
                   disabled={rejectMutation.isPending}
                   className="rounded-md border border-red-200 dark:border-red-500/30 px-2.5 py-1 text-xs text-red-600 dark:text-red-400
-                             hover:bg-red-50 transition-colors"
+                             hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
                 >
                   Reject
                 </button>
@@ -274,7 +274,7 @@ export function ClustersPage() {
                     <button
                       onClick={() => setDeleting(c)}
                       className="rounded-md border border-red-200 dark:border-red-500/30 px-2.5 py-1 text-xs text-red-600 dark:text-red-400
-                                 hover:bg-red-50 transition-colors"
+                                 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
                     >
                       Remove
                     </button>
@@ -309,7 +309,7 @@ export function ClustersPage() {
               onChange={(e) => setKubeconfig(e.target.value)}
               spellCheck={false}
               placeholder="Paste the kubeconfig YAML here…"
-              className="w-full h-64 rounded-md border border-neutral-800 bg-neutral-950 text-neutral-100
+              className="w-full h-64 rounded-md border border-neutral-800 scheme-dark bg-neutral-950 text-neutral-100
                          font-mono text-xs leading-5 p-3 resize-none
                          focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />

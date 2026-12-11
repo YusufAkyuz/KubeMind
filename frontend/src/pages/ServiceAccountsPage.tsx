@@ -17,8 +17,8 @@ import type { ServiceAccount } from '../types/k8s'
 
 const COLUMNS = [
   { key: 'name', label: 'Name' },
-  { key: 'secrets', label: 'Secrets', className: 'hidden md:table-cell' },
-  { key: 'automount', label: 'Automount token', className: 'hidden lg:table-cell' },
+  { key: 'secrets', label: 'Secrets', className: 'hidden @[600px]:table-cell' },
+  { key: 'automount', label: 'Automount token', className: 'hidden @2xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -53,10 +53,10 @@ export function ServiceAccountsPage() {
                   highlighted={selected?.name === sa.name && selected?.namespace === sa.namespace}>
                 <Td className="font-medium text-gray-900 dark:text-neutral-100">{sa.name}</Td>
                 {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{sa.namespace}</Td>}
-                <Td className="hidden md:table-cell text-gray-500 dark:text-neutral-400 tabular-nums">
+                <Td className="hidden @[600px]:table-cell text-gray-500 dark:text-neutral-400 tabular-nums">
                   {sa.secretCount}{sa.imagePullSecretCount > 0 && ` (+${sa.imagePullSecretCount} pull)`}
                 </Td>
-                <Td className="hidden lg:table-cell text-gray-500 dark:text-neutral-400">{sa.automountToken === false ? 'Disabled' : 'Enabled'}</Td>
+                <Td className="hidden @2xl:table-cell text-gray-500 dark:text-neutral-400">{sa.automountToken === false ? 'Disabled' : 'Enabled'}</Td>
                 <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(sa.creationTimestamp)}</Td>
               </Tr>
             ))}

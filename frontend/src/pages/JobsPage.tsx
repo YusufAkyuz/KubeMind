@@ -22,7 +22,7 @@ const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'status', label: 'Status' },
   { key: 'completions', label: 'Completions' },
-  { key: 'image', label: 'Image', className: 'hidden lg:table-cell' },
+  { key: 'image', label: 'Image', className: 'hidden @2xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -56,7 +56,7 @@ export function JobsPage() {
                 {j.succeeded}/{j.completions ?? '—'}
                 {j.failed > 0 && <span className="text-red-600 dark:text-red-400 ml-1">({j.failed} failed)</span>}
               </Td>
-              <Td className="hidden lg:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
+              <Td className="hidden @2xl:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
                 {j.image ?? '—'}
               </Td>
               <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(j.creationTimestamp)}</Td>

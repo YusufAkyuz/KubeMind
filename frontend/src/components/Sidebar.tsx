@@ -235,7 +235,7 @@ export function Sidebar({ onClose }: Props) {
   useEffect(() => () => { if (scrollTimeout.current) clearTimeout(scrollTimeout.current) }, [])
 
   return (
-    <aside className="flex flex-col h-full w-64 bg-neutral-900 select-none">
+    <aside className="flex flex-col h-full w-64 scheme-dark bg-neutral-900 select-none">
       {/* Brand */}
       <div className="flex items-center gap-2.5 px-5 h-14 border-b border-neutral-800 shrink-0">
         <Logo className="w-7 h-7" />

@@ -23,7 +23,7 @@ const COLUMNS = [
   { key: 'schedule', label: 'Schedule' },
   { key: 'status', label: 'Status' },
   { key: 'active', label: 'Active' },
-  { key: 'image', label: 'Image', className: 'hidden lg:table-cell' },
+  { key: 'image', label: 'Image', className: 'hidden @2xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -55,7 +55,7 @@ export function CronJobsPage() {
               <Td className="font-mono text-xs text-gray-500 dark:text-neutral-400">{c.schedule ?? '—'}</Td>
               <Td><StatusBadge status={c.suspended ? 'Pending' : 'Ready'} /></Td>
               <Td className="tabular-nums text-gray-500 dark:text-neutral-400">{c.activeJobs}</Td>
-              <Td className="hidden lg:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
+              <Td className="hidden @2xl:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
                 {c.image ?? '—'}
               </Td>
               <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(c.creationTimestamp)}</Td>

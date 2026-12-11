@@ -15,7 +15,7 @@ const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'status', label: 'Status' },
   { key: 'capacity', label: 'Capacity' },
-  { key: 'claim', label: 'Claim', className: 'hidden md:table-cell' },
+  { key: 'claim', label: 'Claim', className: 'hidden @[600px]:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -51,7 +51,7 @@ export function PvsPage() {
               <Td className="font-medium text-gray-900 dark:text-neutral-100">{pv.name}</Td>
               <Td><StatusBadge status={PHASE[pv.status] ?? 'Unknown'} /></Td>
               <Td className="text-gray-600 dark:text-neutral-400 tabular-nums">{pv.capacity ?? '—'}</Td>
-              <Td className="hidden md:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500">{pv.claimRef ?? '—'}</Td>
+              <Td className="hidden @[600px]:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500">{pv.claimRef ?? '—'}</Td>
               <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(pv.creationTimestamp)}</Td>
             </Tr>
           ))}

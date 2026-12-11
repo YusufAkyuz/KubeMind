@@ -21,7 +21,7 @@ const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'status', label: 'Status' },
   { key: 'capacity', label: 'Capacity' },
-  { key: 'storageClass', label: 'Storage class', className: 'hidden md:table-cell' },
+  { key: 'storageClass', label: 'Storage class', className: 'hidden @[600px]:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -56,7 +56,7 @@ export function PvcsPage() {
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{pvc.namespace}</Td>}
               <Td><StatusBadge status={PHASE[pvc.status] ?? 'Unknown'} /></Td>
               <Td className="text-gray-600 dark:text-neutral-400 tabular-nums">{pvc.capacity ?? '—'}</Td>
-              <Td className="hidden md:table-cell text-gray-500 dark:text-neutral-400">{pvc.storageClass ?? '—'}</Td>
+              <Td className="hidden @[600px]:table-cell text-gray-500 dark:text-neutral-400">{pvc.storageClass ?? '—'}</Td>
               <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(pvc.creationTimestamp)}</Td>
             </Tr>
           ))}

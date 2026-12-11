@@ -56,7 +56,7 @@ export function DeleteResourceButton({ clusterId, ns, kind, name, onDeleted }: P
       <button
         onClick={() => setOpen(true)}
         className="rounded-md border border-red-200 dark:border-red-500/30 px-3 py-1.5 text-xs font-medium
-                   text-red-600 dark:text-red-400 hover:bg-red-50 transition-colors"
+                   text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
       >
         Delete
       </button>
