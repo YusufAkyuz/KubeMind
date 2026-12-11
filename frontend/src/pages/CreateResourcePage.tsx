@@ -10,6 +10,7 @@ import { ALLOWED_KINDS, KIND_ROUTES, KIND_TEMPLATES, isRbacKind, type AllowedKin
 import { usePrivilegedFeatures } from '../hooks/useAppConfig'
 import { stripLeadingFence, stripTrailingFence } from '../utils/yamlFence'
 import { IconSparkles, IconChevronRight } from '../components/Icons'
+import { AiDataNotice, AiDisclaimer } from '../components/AiNotice'
 
 /** Loose client-side preview only — the server validates authoritatively. */
 function extractPreview(yaml: string): { kind: string; name: string } {
@@ -187,6 +188,7 @@ export function CreateResourcePage() {
                 {drafting ? 'Drafting…' : 'Draft with AI'}
               </button>
             </div>
+            <AiDataNotice typed className="mt-1.5 text-xs" />
             {draftError && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{draftError}</p>}
           </div>
 
@@ -196,7 +198,7 @@ export function CreateResourcePage() {
             onChange={(e) => { setYaml(e.target.value); setAnalysis(''); hasAnalyzed.current = false }}
             spellCheck={false}
             placeholder="Pick a template above, or draft one with AI…"
-            className="w-full h-[28rem] lg:h-auto lg:flex-1 lg:min-h-0 bg-neutral-950 text-neutral-100
+            className="w-full h-[28rem] lg:h-auto lg:flex-1 lg:min-h-0 scheme-dark bg-neutral-950 text-neutral-100
                        font-mono text-xs leading-5 p-4 resize-none focus:outline-none"
           />
 
@@ -255,9 +257,7 @@ export function CreateResourcePage() {
             {analysis && (
               <>
                 <div className="space-y-2">{renderLiteMarkdown(analysis)}</div>
-                <p className="mt-3 pt-3 border-t border-gray-100 dark:border-neutral-800 text-xs text-gray-400 dark:text-neutral-500">
-                  AI-generated — verify before acting.
-                </p>
+                <AiDisclaimer className="mt-3 pt-3 border-t border-gray-100 dark:border-neutral-800 text-xs" />
               </>
             )}
           </div>

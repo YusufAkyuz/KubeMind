@@ -8,8 +8,13 @@ import { IconSparkles } from './Icons'
 import { DiffViewer, useDiffCount } from './DiffViewer'
 import { ManagedChangeWarning } from './ManagedChangeWarning'
 import { usePrivilegedFeatures } from '../hooks/useAppConfig'
+import { useAuth } from '../auth/AuthContext'
 import { useKindPermission } from '../hooks/useClusterPermissions'
 import { isRbacKind } from '../utils/resourceKinds'
+import { AiDataNotice } from './AiNotice'
+
+/** What the server puts where a Secret's values are — see ManifestValidation.SECRET_VALUE_MASK. */
+const SECRET_VALUE_MASK = '[REDACTED]'
 
 interface Props {
   clusterId: string
@@ -23,6 +28,7 @@ interface Props {
 /** Self-contained "Edit YAML" button + modal, generic across every editable resource kind. */
 export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) {
   const privilegedFeatures = usePrivilegedFeatures()
+  const { isAdmin } = useAuth()
   const permission = useKindPermission(clusterId, ns, kind, 'update')
   const [open, setOpen] = useState(false)
   const [originalYaml, setOriginalYaml] = useState('')
@@ -30,6 +36,7 @@ export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [applying, setApplying] = useState(false)
+  const [revealing, setRevealing] = useState(false)
   const [showDiff, setShowDiff] = useState(false)
 
   const [aiInstruction, setAiInstruction] = useState('')
@@ -61,6 +68,30 @@ export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) 
       setError(apiErrorMessage(e, 'Could not load YAML'))
     } finally {
       setLoading(false)
+    }
+  }
+
+  // A Secret arrives with its values masked. Saving it like that would write the
+  // mask over them, so Apply stays off until none is left — the server refuses
+  // it too. Derived from the text, so replacing every mask by hand clears it as
+  // surely as revealing does.
+  const hiddenValues = kind === 'Secret' && yaml.includes(SECRET_VALUE_MASK)
+
+  /** The audited, ADMIN-only way to the real values; never unmasked client-side. */
+  const reveal = async () => {
+    setRevealing(true)
+    setError(null)
+    try {
+      const res = await api.get<string>(`${base}/reveal`, {
+        responseType: 'text',
+        transformResponse: [(data) => data],
+      })
+      setOriginalYaml(res.data)
+      setYaml(res.data)
+    } catch (e) {
+      setError(apiErrorMessage(e, 'Could not reveal the values'))
+    } finally {
+      setRevealing(false)
     }
   }
 
@@ -137,6 +168,30 @@ export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) 
           {ns && <ManagedChangeWarning clusterId={clusterId} ns={ns} kind={kind} name={name} action="edit" />}
           {loading && <p className="text-sm text-gray-400 dark:text-neutral-500">Loading manifest…</p>}
 
+          {!loading && hiddenValues && (
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2">
+              <p className="text-xs text-amber-800 dark:text-amber-300">
+                This Secret&apos;s values are hidden.{' '}
+                {isAdmin
+                  ? 'Revealing them is recorded in the audit log, and saving needs them.'
+                  : 'An admin can reveal them. To change one yourself, replace its mask with the new value.'}
+              </p>
+              {isAdmin && (
+                <button
+                  onClick={reveal}
+                  // Revealing reloads the manifest; edits made on the masked copy would be lost.
+                  disabled={revealing || aiEditing || applying || changeCount > 0}
+                  title={changeCount > 0 ? 'Undo your edits first — revealing reloads the manifest' : undefined}
+                  className="shrink-0 rounded-md border border-amber-300 dark:border-amber-500/30 bg-white dark:bg-neutral-900 px-2.5 py-1.5 text-xs font-medium
+                             text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20
+                             disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  {revealing ? 'Revealing…' : 'Reveal values'}
+                </button>
+              )}
+            </div>
+          )}
+
           {!loading && (
             <>
               {/* AI edit bar */}
@@ -164,6 +219,10 @@ export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) 
                   {aiEditing ? 'Editing…' : 'Edit with AI'}
                 </button>
               </div>
+              <p className="text-xs text-gray-400 dark:text-neutral-500">
+                Secret data and other credentials are hidden from the model and put back in its result.
+              </p>
+              <AiDataNotice typed />
               {aiError && <p className="text-xs text-red-600 dark:text-red-400">{aiError}</p>}
 
               {/* Editor / Diff toggle */}
@@ -207,7 +266,7 @@ export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) 
                   value={yaml}
                   onChange={(e) => setYaml(e.target.value)}
                   spellCheck={false}
-                  className="w-full h-[45vh] rounded-md border border-neutral-800 bg-neutral-950 text-neutral-100
+                  className="w-full h-[45vh] rounded-md border border-neutral-800 scheme-dark bg-neutral-950 text-neutral-100
                              font-mono text-xs leading-5 p-3 resize-none
                              focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
@@ -230,7 +289,8 @@ export function EditYamlButton({ clusterId, ns, kind, name, onApplied }: Props) 
               </button>
               <button
                 onClick={apply}
-                disabled={applying || loading || aiEditing || !yaml.trim() || changeCount === 0}
+                disabled={applying || loading || aiEditing || !yaml.trim() || changeCount === 0 || hiddenValues}
+                title={hiddenValues ? 'Hidden values would be saved as the mask — reveal or replace them first' : undefined}
                 className="rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white
                            hover:bg-blue-700 disabled:opacity-50 transition-colors"
               >

@@ -1,6 +1,7 @@
 package com.kubemind.cluster;
 
 import com.kubemind.audit.AuditService;
+import com.kubemind.common.CloudMetadata;
 import io.fabric8.kubernetes.client.Config;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import org.slf4j.Logger;
@@ -248,11 +249,7 @@ public class ClusterService {
         validateApiServerUrl(config.getMasterUrl());
     }
 
-    /**
-     * SSRF guard: block cloud metadata endpoints. Private/localhost ranges stay
-     * ALLOWED on purpose — self-hosted users legitimately point at in-network
-     * API servers (kind on 127.0.0.1, on-prem clusters on RFC1918 addresses).
-     */
+    /** SSRF guard, see {@link CloudMetadata}: kind on 127.0.0.1 and on-prem RFC1918 addresses stay allowed. */
     private void validateApiServerUrl(String masterUrl) {
         String host;
         try {
@@ -264,9 +261,7 @@ public class ClusterService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "kubeconfig has no valid API server URL");
         }
-        String h = host.toLowerCase();
-        if (h.startsWith("169.254.") || h.equals("metadata.google.internal")
-            || h.equals("metadata") || h.equals("[fd00:ec2::254]")) {
+        if (CloudMetadata.isMetadataHost(host)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "API server address is not allowed");
         }

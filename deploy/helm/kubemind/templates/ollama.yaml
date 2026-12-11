@@ -1,4 +1,5 @@
 {{- if .Values.ollama.enabled }}
+{{- $embeddingOnly := ne (include "kubemind.aiProvider" .) "ollama" }}
 # Single-replica Ollama for self-contained installs. Models persist in a PVC so
 # the multi-GB pull only happens once. For GPU nodes or a shared Ollama, set
 # ollama.enabled=false and point ollama.external.baseUrl at it instead.
@@ -60,7 +61,9 @@ spec:
                       ollama list >/dev/null 2>&1 && break
                       sleep 2
                     done
+                    {{- if not $embeddingOnly }}
                     ollama pull {{ .Values.ollama.chatModel }}
+                    {{- end }}
                     ollama pull {{ .Values.ollama.embeddingModel }}
           {{- end }}
           volumeMounts:
@@ -75,7 +78,7 @@ spec:
             # First boot may spend minutes inside postStart pulling models.
             failureThreshold: 120
           resources:
-            {{- toYaml .Values.ollama.resources | nindent 12 }}
+            {{- toYaml (ternary .Values.ollama.embeddingOnlyResources .Values.ollama.resources $embeddingOnly) | nindent 12 }}
       volumes:
         - name: models
           persistentVolumeClaim:

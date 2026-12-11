@@ -7,7 +7,6 @@ import com.kubemind.cluster.ClusterRepository;
 import io.fabric8.kubernetes.api.model.Event;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -55,19 +54,19 @@ public class ClusterProfileService {
     private final AuditLogRepository auditLogRepository;
     private final AiDiagnosisRepository aiDiagnosisRepository;
     private final ClusterProfileRepository profileRepository;
-    private final ChatClient chatClient;
+    private final AiModels models;
     private final ObjectMapper objectMapper;
 
     public ClusterProfileService(ClusterClientFactory clientFactory, ClusterRepository clusterRepository,
                                  AuditLogRepository auditLogRepository, AiDiagnosisRepository aiDiagnosisRepository,
-                                 ClusterProfileRepository profileRepository, ChatClient chatClient,
+                                 ClusterProfileRepository profileRepository, AiModels models,
                                  ObjectMapper objectMapper) {
         this.clientFactory = clientFactory;
         this.clusterRepository = clusterRepository;
         this.auditLogRepository = auditLogRepository;
         this.aiDiagnosisRepository = aiDiagnosisRepository;
         this.profileRepository = profileRepository;
-        this.chatClient = chatClient;
+        this.models = models;
         this.objectMapper = objectMapper;
     }
 
@@ -84,9 +83,9 @@ public class ClusterProfileService {
     private static final Set<String> NON_MUTATING_ACTIONS = Set.of(
         "EXEC_POD", "OPEN_CLUSTER_TERMINAL", "NODE_EXEC", "OPEN_PORT_FORWARD",
         "REVEAL_SECRET", "REVEAL_HELM_VALUES", "CREATE_RUNBOOK", "DELETE_RUNBOOK",
-        "RESET_USER_PASSWORD", "CREATE_USER", "DELETE_USER",
+        "RESET_USER_PASSWORD", "CHANGE_OWN_PASSWORD", "CREATE_USER", "DELETE_USER",
         "REQUEST_CLUSTER", "APPROVE_CLUSTER", "REJECT_CLUSTER", "DELETE_CLUSTER",
-        "ADD_HELM_REPO", "REMOVE_HELM_REPO", "LINK_HELM_CHART_REF");
+        "UPDATE_AI_SETTINGS", "ADD_HELM_REPO", "REMOVE_HELM_REPO", "LINK_HELM_CHART_REF");
 
     @Scheduled(fixedDelay = 900_000, initialDelay = 60_000)
     public void refreshAll() {
@@ -294,13 +293,17 @@ public class ClusterProfileService {
             .limit(MAX_INCIDENT_PATTERNS)
             .toList();
 
+        boolean backgroundSummaries = models.backgroundSummaries();
         String rawHash = sha256(merged.stream()
             .map(p -> p.signature() + ":" + p.count())
             .sorted()
-            .collect(Collectors.joining("|")));
+            .collect(Collectors.joining("|"))
+            // Part of the hash so that flipping the setting takes effect on the next
+            // run, instead of waiting for a pattern to change.
+            + (backgroundSummaries ? "" : "|no-summary"));
 
         String narrative;
-        if (merged.isEmpty()) {
+        if (merged.isEmpty() || !backgroundSummaries) {
             narrative = null;
         } else if (existingRow.isPresent() && rawHash.equals(existingRow.get().getStateHash()) && existingContent != null) {
             narrative = existingContent.narrative(); // unchanged since last run — skip the LLM call
@@ -321,10 +324,10 @@ public class ClusterProfileService {
             + "sentences, focused on what's most concerning. No preamble, no markdown headers.\n\n"
             + Redactor.redactText(bullets);
         try {
-            String result = chatClient.prompt().user(prompt).call().content();
+            String result = models.current().client().prompt().user(prompt).call().content();
             return result != null && !result.isBlank() ? result.strip() : null;
         } catch (Exception e) {
-            log.debug("Incident narrative generation failed: {}", e.getMessage());
+            log.debug("Incident narrative generation failed: {}", AiFailure.forLog(e));
             return null; // the raw pattern list is still useful on its own without a narrative
         }
     }
@@ -364,6 +367,11 @@ public class ClusterProfileService {
             var i = readJson(incidents.getContent(), IncidentPatternsContent.class);
             if (i != null && i.narrative() != null) {
                 sb.append("Recurring issues: ").append(i.narrative()).append('\n');
+            } else if (i != null && i.patterns() != null && !i.patterns().isEmpty()) {
+                // No summary (switched off, or the model failed): the counts say the same thing.
+                sb.append("Recurring warnings:\n");
+                i.patterns().stream().limit(5).forEach(p -> sb.append("- ").append(p.signature())
+                    .append(" (x").append(p.count()).append(")\n"));
             }
         }
 

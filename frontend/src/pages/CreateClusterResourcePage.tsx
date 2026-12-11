@@ -120,7 +120,7 @@ export function CreateClusterResourcePage() {
           onChange={(e) => setYaml(e.target.value)}
           spellCheck={false}
           placeholder="Pick a template above…"
-          className="w-full h-[28rem] lg:h-auto lg:flex-1 lg:min-h-0 bg-neutral-950 text-neutral-100
+          className="w-full h-[28rem] lg:h-auto lg:flex-1 lg:min-h-0 scheme-dark bg-neutral-950 text-neutral-100
                      font-mono text-xs leading-5 p-4 resize-none focus:outline-none"
         />
 

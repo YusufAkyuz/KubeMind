@@ -192,16 +192,16 @@ export function HelmChartsPage() {
         <Table columns={[
           { key: 'name', label: 'Chart' },
           { key: 'version', label: 'Version' },
-          { key: 'appVersion', label: 'App version', className: 'hidden md:table-cell' },
-          { key: 'description', label: 'Description', className: 'hidden lg:table-cell' },
+          { key: 'appVersion', label: 'App version', className: 'hidden @[600px]:table-cell' },
+          { key: 'description', label: 'Description', className: 'hidden @2xl:table-cell' },
           { key: 'actions', label: '' },
         ]}>
           {charts.map((c) => (
             <Tr key={c.name + c.version}>
               <Td className="font-medium text-gray-900 dark:text-neutral-100 font-mono text-xs">{c.name}</Td>
               <Td className="text-neutral-500 dark:text-neutral-400 tabular-nums">{c.version}</Td>
-              <Td className="hidden md:table-cell text-neutral-500 dark:text-neutral-400">{c.appVersion || '—'}</Td>
-              <Td className="hidden lg:table-cell text-neutral-500 dark:text-neutral-400 max-w-md truncate">{c.description}</Td>
+              <Td className="hidden @[600px]:table-cell text-neutral-500 dark:text-neutral-400">{c.appVersion || '—'}</Td>
+              <Td className="hidden @2xl:table-cell text-neutral-500 dark:text-neutral-400 max-w-md truncate">{c.description}</Td>
               <Td>
                 {canWrite && (
                   <button
@@ -277,7 +277,7 @@ export function HelmChartsPage() {
               value={valuesYaml} onChange={(e) => setValuesYaml(e.target.value)}
               rows={16} spellCheck={false} disabled={valuesLoading}
               placeholder={valuesLoading ? '' : "# this chart defines no values"}
-              className="w-full rounded-md border border-neutral-800 bg-neutral-950 text-neutral-100 font-mono text-xs
+              className="w-full rounded-md border border-neutral-800 scheme-dark bg-neutral-950 text-neutral-100 font-mono text-xs
                          leading-5 p-3 resize-none focus:outline-none disabled:opacity-60"
             />
           </div>

@@ -40,6 +40,11 @@ them. Understanding what is and isn't protected matters before you deploy.
 
 - **Stored kubeconfigs are encrypted at rest** (AES-256-GCM, key from
   `KUBEMIND_ENCRYPTION_KEY`) and are never logged or sent to the AI.
+- **Sessions follow the account:** every request checks that the account still exists with the
+  role and password it signed in with, so deleting a user, changing their role or resetting
+  their password signs them out. Open terminals are checked every 10 seconds and closed the
+  same way. A log or watch stream that is already open is not cut off, and neither is a
+  port-forward opened on its own host (`KUBEMIND_PORT_FORWARD_DOMAIN`) while it stays in use.
 - **Web hardening:** CSRF protection, `httpOnly` + `sameSite` session cookies, an SSRF
   allowlist on cluster API-server endpoints, and strict input validation.
 - **Write actions are allowlisted, ADMIN-gated, and audited** — every scale/restart/delete/
@@ -48,6 +53,29 @@ them. Understanding what is and isn't protected matters before you deploy.
 - **AI redaction:** Secret data, credential-like env vars, tokens, and kubeconfig contents
   are stripped before anything reaches the model — even the local one. `Secret` resources
   never have their `data`/`stringData` serialized into a prompt at all.
+
+### Hosted AI models
+
+By default the model is a local Ollama and cluster data stays in your environment. If the
+operator sets `KUBEMIND_AI_PROVIDER` to `openai` or `anthropic`, or an ADMIN picks a hosted
+provider (or a remote Ollama) under **Settings → AI**, prompts leave it. To rule that out, set
+`KUBEMIND_AI_PROVIDER=ollama`: the environment wins and the settings page becomes read-only.
+
+- **Sent:** resource specs and status, events, recent pod logs, resource and node names,
+  earlier AI diagnoses, matching runbooks, and whatever users type to the assistant.
+- **Removed first:** `Secret` values, credential-like env vars and keys, tokens, private keys
+  and passwords in URLs. Kubeconfigs are never part of a prompt.
+- **Not removed:** anything that doesn't look like a credential. Redaction works on names and
+  patterns, so a password logged as plain prose gets through, and **text typed into the chat
+  is sent as written**.
+- **Unprompted requests** (the periodic incident summary) are off for a model outside your
+  network unless `KUBEMIND_AI_BACKGROUND_SUMMARIES=true` or an ADMIN turns them on.
+- The UI names the destination next to every AI action. The API key comes from the
+  environment, the chart's Secret, or the settings page. A key entered there is encrypted at
+  rest (AES-256-GCM), never returned by an endpoint, and only ever sent to the provider and
+  address it was entered for. Every change is audited, without the key.
+
+How long a provider keeps the data is between you and them.
 
 ### Roles and cluster ownership
 

@@ -20,9 +20,9 @@ const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'status', label: 'Status' },
   { key: 'chart', label: 'Chart' },
-  { key: 'appVersion', label: 'App version', className: 'hidden md:table-cell' },
-  { key: 'revision', label: 'Rev', className: 'hidden lg:table-cell' },
-  { key: 'updated', label: 'Updated', className: 'hidden lg:table-cell' },
+  { key: 'appVersion', label: 'App version', className: 'hidden @[600px]:table-cell' },
+  { key: 'revision', label: 'Rev', className: 'hidden @2xl:table-cell' },
+  { key: 'updated', label: 'Updated', className: 'hidden @2xl:table-cell' },
 ]
 
 // Helm's own status vocabulary → StatusBadge's (deployed/failed/pending-* etc.).
@@ -225,9 +225,9 @@ export function HelmReleasesPage() {
               {showNsColumn && <Td className="text-neutral-500 dark:text-neutral-400">{r.namespace}</Td>}
               <Td><StatusBadge status={STATUS_MAP[r.status] ?? r.status} /></Td>
               <Td className="text-neutral-500 dark:text-neutral-400">{r.chart}</Td>
-              <Td className="hidden md:table-cell text-neutral-500 dark:text-neutral-400">{r.appVersion || '—'}</Td>
-              <Td className="hidden lg:table-cell text-gray-400 dark:text-neutral-500 tabular-nums">{r.revision}</Td>
-              <Td className="hidden lg:table-cell text-gray-400 dark:text-neutral-500 text-xs">{r.updated}</Td>
+              <Td className="hidden @[600px]:table-cell text-neutral-500 dark:text-neutral-400">{r.appVersion || '—'}</Td>
+              <Td className="hidden @2xl:table-cell text-gray-400 dark:text-neutral-500 tabular-nums">{r.revision}</Td>
+              <Td className="hidden @2xl:table-cell text-gray-400 dark:text-neutral-500 text-xs">{r.updated}</Td>
             </Tr>
           ))}
         </Table>
@@ -243,7 +243,7 @@ export function HelmReleasesPage() {
                 <button
                   onClick={() => setUninstallOpen(true)}
                   className="rounded-md border border-red-200 dark:border-red-500/30 px-3 py-1.5 text-xs font-medium
-                             text-red-600 dark:text-red-400 hover:bg-red-50 transition-colors"
+                             text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
                 >
                   Uninstall
                 </button>
@@ -396,7 +396,7 @@ export function HelmReleasesPage() {
                   readOnly={!canWrite || !detail.valuesEditable || detail.masked}
                   spellCheck={false}
                   rows={16}
-                  className="w-full rounded-lg border border-neutral-800 bg-neutral-950 text-neutral-100 font-mono text-xs
+                  className="w-full rounded-lg border border-neutral-800 scheme-dark bg-neutral-950 text-neutral-100 font-mono text-xs
                              leading-5 p-3 resize-none focus:outline-none disabled:opacity-60"
                 />
                 {canWrite && detail.valuesEditable && !detail.masked && (
@@ -469,7 +469,7 @@ export function HelmReleasesPage() {
             )}
 
             {detail && (tab === 'manifest' || tab === 'notes') && (
-              <pre className="rounded-lg border border-neutral-800 bg-neutral-950 text-neutral-100 font-mono text-xs
+              <pre className="rounded-lg border border-neutral-800 scheme-dark bg-neutral-950 text-neutral-100 font-mono text-xs
                                leading-5 p-3 whitespace-pre-wrap break-all max-h-96 overflow-y-auto">
                 {detail[tab] || `(no ${tab})`}
               </pre>

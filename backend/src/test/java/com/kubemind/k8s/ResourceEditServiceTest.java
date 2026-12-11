@@ -5,11 +5,14 @@ import com.kubemind.cluster.ClusterClientFactory;
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder;
 import io.fabric8.kubernetes.api.model.NamespaceBuilder;
 import io.fabric8.kubernetes.api.model.PodBuilder;
+import io.fabric8.kubernetes.api.model.SecretBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -67,6 +70,111 @@ class ResourceEditServiceTest {
         assertThat(yaml).contains("app-config").contains("v1");
     }
 
+    private static final String PASSWORD_B64 = Base64.getEncoder().encodeToString("hunter2".getBytes());
+
+    private void createSecret() {
+        client.secrets().inNamespace("default").resource(new SecretBuilder()
+            .withNewMetadata().withName("db-creds").withNamespace("default")
+                // What `kubectl apply` leaves behind: the same values again, as JSON.
+                .addToAnnotations("kubectl.kubernetes.io/last-applied-configuration",
+                    "{\"data\":{\"password\":\"" + PASSWORD_B64 + "\"}}")
+                .addToAnnotations("team", "payments")
+            .endMetadata()
+            .withType("Opaque")
+            .addToData("password", PASSWORD_B64)
+            .build()).create();
+    }
+
+    @Test
+    void getYamlHidesASecretsValuesButNotItsShape() {
+        createSecret();
+
+        String yaml = service.getYaml(0L, "Secret", "default", "db-creds");
+
+        // Base64 is an encoding, not protection: neither form may appear, from
+        // the data or from kubectl's JSON copy of it.
+        assertThat(yaml).doesNotContain(PASSWORD_B64).doesNotContain("hunter2");
+        assertThat(yaml).contains("password: \"[REDACTED]\"");
+        assertThat(yaml).contains("db-creds").contains("Opaque").contains("payments");
+        // Looking is not revealing.
+        verify(auditService, org.mockito.Mockito.never()).record(any(), any(), any(), any(), any(), any(Boolean.class), any());
+    }
+
+    @Test
+    void revealYamlReturnsTheValuesAndIsAudited() {
+        createSecret();
+
+        String yaml = service.revealYaml("admin", 0L, "Secret", "default", "db-creds");
+
+        assertThat(yaml).contains(PASSWORD_B64).doesNotContain("[REDACTED]");
+        verify(auditService).record(eq("admin"), eq(0L), eq("REVEAL_SECRET"),
+            eq("Secret/default/db-creds"), any(), eq(true), eq(null));
+    }
+
+    @Test
+    void revealYamlAuditsAFailedAttemptToo() {
+        assertThatThrownBy(() -> service.revealYaml("admin", 0L, "Secret", "default", "ghost"))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("not found");
+        verify(auditService).record(eq("admin"), eq(0L), eq("REVEAL_SECRET"),
+            eq("Secret/default/ghost"), any(), eq(false), anyString());
+    }
+
+    @Test
+    void revealYamlIsOnlyForSecrets() {
+        createConfigMap("default", "app-config", "v1");
+
+        assertThatThrownBy(() -> service.revealYaml("admin", 0L, "ConfigMap", "default", "app-config"))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("nothing to reveal");
+    }
+
+    @Test
+    void applyYamlRefusesASecretStillShowingTheMask() {
+        createSecret();
+        String asShown = service.getYaml(0L, "Secret", "default", "db-creds");
+
+        assertThatThrownBy(() -> service.applyYaml("bob", 0L, "Secret", "default", "db-creds", asShown))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("[REDACTED]");
+
+        assertThat(client.secrets().inNamespace("default").withName("db-creds").get().getData())
+            .containsEntry("password", PASSWORD_B64);
+        verify(auditService).record(eq("bob"), eq(0L), eq("EDIT_RESOURCE_YAML"),
+            eq("Secret/default/db-creds"), any(), eq(false), anyString());
+    }
+
+    @Test
+    void applyYamlAcceptsARevealedSecret() {
+        createSecret();
+        String revealed = service.revealYaml("admin", 0L, "Secret", "default", "db-creds");
+        String rotated = revealed.replace(PASSWORD_B64, Base64.getEncoder().encodeToString("rotated".getBytes()));
+
+        service.applyYaml("admin", 0L, "Secret", "default", "db-creds", rotated);
+
+        assertThat(client.secrets().inNamespace("default").withName("db-creds").get().getData())
+            .containsEntry("password", Base64.getEncoder().encodeToString("rotated".getBytes()));
+    }
+
+    @Test
+    void theMaskIsOnlyRefusedInASecret() {
+        createConfigMap("default", "app-config", "v1");
+        String yaml = """
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: app-config
+              namespace: default
+            data:
+              key: "log filter replaces matches with [REDACTED]"
+            """;
+
+        service.applyYaml("admin", 0L, "ConfigMap", "default", "app-config", yaml);
+
+        assertThat(client.configMaps().inNamespace("default").withName("app-config").get().getData())
+            .containsEntry("key", "log filter replaces matches with [REDACTED]");
+    }
+
     @Test
     void applyYamlUpdatesAndAudits() {
         createConfigMap("default", "app-config", "v1");
@@ -102,6 +210,30 @@ class ResourceEditServiceTest {
         assertThatThrownBy(() -> service.applyYaml("admin", 0L, "ConfigMap", "default", "app-config", secretYaml))
             .isInstanceOf(ResponseStatusException.class)
             .hasMessageContaining("kind");
+        verify(auditService).record(eq("admin"), eq(0L), eq("EDIT_RESOURCE_YAML"),
+            eq("ConfigMap/default/app-config"), any(), eq(false), anyString());
+    }
+
+    @Test
+    void applyYamlRefusesALeftoverAiEditPlaceholder() {
+        createConfigMap("default", "app-config", "the-real-credential");
+        String yaml = """
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: app-config
+              namespace: default
+            data:
+              key: __KUBEMIND_REDACTED_1__
+            """;
+
+        assertThatThrownBy(() -> service.applyYaml("admin", 0L, "ConfigMap", "default", "app-config", yaml))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("placeholder");
+
+        // The value it stood for is still there — the placeholder didn't overwrite it.
+        assertThat(client.configMaps().inNamespace("default").withName("app-config").get().getData())
+            .containsEntry("key", "the-real-credential");
         verify(auditService).record(eq("admin"), eq(0L), eq("EDIT_RESOURCE_YAML"),
             eq("ConfigMap/default/app-config"), any(), eq(false), anyString());
     }

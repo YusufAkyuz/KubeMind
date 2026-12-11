@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { IconX } from './Icons'
 
 interface Props {
@@ -13,15 +14,24 @@ interface Props {
 export function Modal({ open, title, onClose, children, wide }: Props) {
   useEffect(() => {
     if (!open) return
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', handler)
-    return () => document.removeEventListener('keydown', handler)
+    // Captured and stopped, so Escape closes only this dialog and not also the
+    // drawer or chat panel behind it, which listen for the same key.
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopImmediatePropagation()
+      onClose()
+    }
+    document.addEventListener('keydown', handler, true)
+    return () => document.removeEventListener('keydown', handler, true)
   }, [open, onClose])
 
   if (!open) return null
 
-  return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-4">
+  // In <body>, because the drawer is transformed: `fixed` inside it would mean
+  // the drawer's box, not the screen. Above the drawer (z-41) and the chat panel
+  // (z-45), below toasts (z-50).
+  return createPortal(
+    <div className="fixed inset-0 z-[46] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
@@ -42,6 +52,7 @@ export function Modal({ open, title, onClose, children, wide }: Props) {
         </div>
         <div className="px-5 py-4 overflow-y-auto">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

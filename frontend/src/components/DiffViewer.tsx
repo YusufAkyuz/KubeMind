@@ -56,7 +56,7 @@ export function DiffViewer({ oldText, newText }: Props) {
   }
 
   return (
-    <div className="h-[45vh] overflow-auto rounded-md border border-neutral-800 bg-neutral-950
+    <div className="scheme-dark h-[45vh] overflow-auto rounded-md border border-neutral-800 bg-neutral-950
                     font-mono text-xs leading-5">
       <table className="w-full border-collapse">
         <tbody>

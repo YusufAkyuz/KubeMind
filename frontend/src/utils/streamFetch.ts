@@ -1,3 +1,5 @@
+import { requestSessionCheck } from '../auth/sessionCheck'
+
 /** Reads Spring's readable CSRF cookie so streaming fetch() calls pass CSRF checks. */
 function csrfToken(): string {
   const match = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))
@@ -11,6 +13,25 @@ export class StreamHttpError extends Error {
     super(message)
     this.name = 'StreamHttpError'
   }
+}
+
+/**
+ * Why a streaming request was refused, in the server's own words when it gave
+ * any. These endpoints answer a refusal the way every other one does — JSON
+ * with an `error` field — and that is the only place a reason like "this YAML
+ * doesn't parse, so it wasn't sent to the model" can come from.
+ */
+async function failureMessage(res: Response): Promise<string> {
+  if (res.status === 403) return 'Not authorized'
+  try {
+    const body: unknown = await res.json()
+    if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string' && body.error) {
+      return body.error
+    }
+  } catch {
+    // Not JSON (a proxy's error page, an empty body) — the status is all there is.
+  }
+  return `Request failed (${res.status})`
 }
 
 interface StreamOptions {
@@ -40,10 +61,8 @@ export async function streamText(
     signal,
   })
   if (!res.ok || !res.body) {
-    throw new StreamHttpError(
-      res.status,
-      res.status === 403 ? 'Not authorized' : `Request failed (${res.status})`,
-    )
+    if (res.status === 401) requestSessionCheck()
+    throw new StreamHttpError(res.status, await failureMessage(res))
   }
   onResponse?.(res)
 

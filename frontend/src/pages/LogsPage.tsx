@@ -160,7 +160,7 @@ export function LogsPage() {
       </nav>
 
       {/* Terminal card — deliberately always-dark chrome, matches EditYamlButton/DiffViewer's editor styling */}
-      <div className="rounded-xl border border-gray-200 dark:border-neutral-800 bg-neutral-950 overflow-hidden shadow-lg flex flex-col"
+      <div className="rounded-xl border border-gray-200 dark:border-neutral-800 scheme-dark bg-neutral-950 overflow-hidden shadow-lg flex flex-col"
            style={{ height: 'calc(100vh - 11rem)' }}>
 
         {/* Toolbar */}

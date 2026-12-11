@@ -14,7 +14,19 @@ KubeMind {{ .Chart.AppVersion }} deployed as release "{{ .Release.Name }}".
    Password: the value you set in auth.adminPassword
    (or: kubectl -n {{ .Release.Namespace }} get secret {{ include "kubemind.secretName" . }} -o jsonpath='{.data.admin-password}' | base64 -d)
 
+{{- $aiProvider := include "kubemind.aiProvider" . }}
+{{- if ne $aiProvider "ollama" }}
+
+3. AI provider
+   Explain, chat and the YAML helpers use {{ $aiProvider }} ({{ .Values.ai.model }}){{ with .Values.ai.baseUrl }} at {{ . }}{{ end }}.
+   Resource specs, events and logs are sent there with recognised credentials
+   removed. The backend needs outbound network access to it.
 {{- if .Values.ollama.enabled }}
+   The bundled Ollama only serves embeddings ({{ .Values.ollama.embeddingModel }}).
+{{- else if not .Values.ollama.external.baseUrl }}
+   No Ollama is configured, so answers won't draw on runbooks or past diagnoses.
+{{- end }}
+{{- else if .Values.ollama.enabled }}
 
 3. AI readiness
    The bundled Ollama pulls its models on first start

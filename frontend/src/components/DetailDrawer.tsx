@@ -91,16 +91,21 @@ export function DetailDrawer({ open, title, subtitle, onClose, children }: Props
         onClick={onClose}
       />
 
-      {/* Panel */}
+      {/* Panel — invisible when closed, not just moved aside: the offset for the
+          chat panel would bring the empty drawer back into view as chat slides in. */}
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        style={{ '--drawer-width': `${width}px`, right: reservedRight } as React.CSSProperties}
+        style={{
+          '--drawer-width': `${width}px`,
+          right: reservedRight,
+          maxWidth: `calc(100vw - ${reservedRight}px)`, // never past the left edge next to a wide chat panel
+        } as React.CSSProperties}
         className={`fixed top-0 bottom-0 w-full sm:w-[var(--drawer-width)] bg-white dark:bg-neutral-900 z-[41] shadow-xl
                     flex flex-col transform ease-in-out
-                    ${resizing ? '' : 'transition-transform duration-200'}
-                    ${open ? 'translate-x-0' : 'translate-x-full'}`}
+                    ${resizing ? '' : 'transition-[transform,visibility] duration-200'}
+                    ${open ? 'translate-x-0' : 'translate-x-full invisible'}`}
       >
         {/* Resize handle — drag left/right to resize (desktop only) */}
         <div

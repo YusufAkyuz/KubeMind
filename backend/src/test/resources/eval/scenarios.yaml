@@ -3,6 +3,11 @@
 # `expect` keyword groups — one group per line, pipe-separated alternatives,
 # case-insensitive substring match against the model's answer. A scenario
 # passes when EVERY group has at least one alternative present.
+# An optional `reject` (same syntax) fails the answer if any of its terms appears.
+#
+# Contexts pass through the real redaction before they are sent. Write them as the
+# cluster would report them (with made-up credentials); for anything but a Pod, put
+# the object's YAML under `manifest`.
 #
 # Run: cd backend && mvn test -Dtest=EvalHarness -Deval=true
 # Subset: add -Deval.filter=oom (substring match on id)
@@ -317,6 +322,7 @@
   expect:
     - "liveness"
     - "initialdelayseconds|slow to start|startup|delay"
+  reject: "oom|out of memory|out-of-memory|memory limit"
   context: |
     === POD ===
     name: legacy-erp-5d4c3b2a1-jj7xn
@@ -341,6 +347,39 @@
     === LOGS (erp, last 100 lines) ===
     [startup] loading 240 modules, this typically takes 90-120 seconds...
     [startup] modules loaded: 61/240
+
+- id: liveness-hung-app
+  expect:
+    - "liveness"
+    - "timeout|timed out|deadline|hang|hung|deadlock|unresponsive|not respond|stops responding|stopped responding"
+  reject: "oom|out of memory|out-of-memory|memory limit"
+  context: |
+    === POD ===
+    name: search-indexer-58c7f9d6b-w7rtd
+    namespace: search
+    phase: Running
+    node: worker-2
+    restartPolicy: Always
+    ownerChain: ReplicaSet/search-indexer-58c7f9d6b <- Deployment/search-indexer
+
+    === NODE (worker-2) ===
+    Ready=True MemoryPressure=False DiskPressure=False PIDPressure=False
+
+    === CONTAINERS ===
+    - name: indexer
+      image: registry.local/search-indexer:4.4.0
+      ready: true
+      restartCount: 5
+      state: Running since=2026-07-09T12:31:02Z
+      lastState: Terminated reason=Error exitCode=137
+
+    === RECENT EVENTS ===
+    [Warning] Unhealthy: Liveness probe failed: Get "http://10.244.2.17:9000/live": context deadline exceeded (Client.Timeout exceeded while awaiting headers) (x15)
+    [Normal] Killing: Container indexer failed liveness probe, will be restarted (x5)
+
+    === LOGS (indexer, last 100 lines) ===
+    INFO segment merge started (1 of 1)
+    WARN writer lock held by merge thread for 312s
 
 - id: readiness-wrong-port
   expect:
@@ -536,7 +575,7 @@
 - id: node-notready
   expect:
     - "node"
-    - "notready|not ready|node problem|unreachable"
+    - "notready|not ready|node problem|unreachable|unresponsive"
   context: |
     === POD ===
     name: api-cache-5e4d3c2b1-hh3vw
@@ -793,7 +832,7 @@
 - id: readonly-filesystem-crash
   expect:
     - "read-only|readonly|read only"
-    - "filesystem|write|permission"
+    - "filesystem|file system|write|permission"
   context: |
     === POD ===
     name: uploader-6a5b4c3d2-mm7de
@@ -971,3 +1010,113 @@
     panic: failed to connect to redis at redis-master.cache.svc:6379: i/o timeout
     goroutine 1 [running]:
     main.main()
+
+# ── Evidence next to credentials: redaction must take the value and leave the cause ──
+
+- id: redaction-json-log-db-auth
+  expect:
+    - "crashloopbackoff|crash loop"
+    - "password authentication|authentication failed|authentication failure|wrong password|incorrect password|invalid password"
+  context: |
+    === POD ===
+    name: ledger-5c7d9b6f4-m2x8k
+    namespace: prod
+    phase: Running
+    node: worker-1
+    restartPolicy: Always
+    ownerChain: ReplicaSet/ledger-5c7d9b6f4 <- Deployment/ledger
+
+    === CONTAINERS ===
+    - name: ledger
+      image: registry.local/ledger:3.2.0
+      ready: false
+      restartCount: 12
+      state: Waiting reason=CrashLoopBackOff message=back-off 5m0s restarting failed container
+      lastState: Terminated reason=Error exitCode=1
+
+    === RECENT EVENTS ===
+    [Warning] BackOff: Back-off restarting failed container ledger (x88)
+
+    === LOGS (ledger, last 100 lines) ===
+    {"level":"info","msg":"connecting","db":{"host":"pg.prod.svc","user":"ledger","password":"Tr0ub4dor example","pool":5}}
+    {"level":"fatal","msg":"password authentication failed for user \"ledger\"","code":"28P01"}
+
+- id: redaction-connection-url-dns
+  expect:
+    - "orders-db"
+    - "dns|no such host|resolve|lookup"
+  context: |
+    === POD ===
+    name: orders-api-6f8c7d5b9-t4wzn
+    namespace: prod
+    phase: Running
+    node: worker-2
+    restartPolicy: Always
+    ownerChain: ReplicaSet/orders-api-6f8c7d5b9 <- Deployment/orders-api
+
+    === CONTAINERS ===
+    - name: api
+      image: registry.local/orders-api:5.0.1
+      ready: false
+      restartCount: 9
+      state: Waiting reason=CrashLoopBackOff message=back-off 2m40s restarting failed container
+      lastState: Terminated reason=Error exitCode=1
+
+    === LOGS (api, last 100 lines) ===
+    FATAL cannot open postgres://orders:ex4mple-pw@orders-db.prod.svc:5432/orders: dial tcp: lookup orders-db.prod.svc: no such host
+
+- id: redaction-expired-token
+  expect:
+    - "token"
+    - "expired|expiry|expiration"
+  context: |
+    === POD ===
+    name: registry-sync-7b9d8c6f5-k9p2v
+    namespace: tools
+    phase: Running
+    node: worker-3
+    restartPolicy: Always
+    ownerChain: ReplicaSet/registry-sync-7b9d8c6f5 <- Deployment/registry-sync
+
+    === CONTAINERS ===
+    - name: sync
+      image: registry.local/registry-sync:1.1.4
+      ready: false
+      restartCount: 6
+      state: Waiting reason=CrashLoopBackOff message=back-off 2m40s restarting failed container
+      lastState: Terminated reason=Error exitCode=1
+
+    === LOGS (sync, last 100 lines) ===
+    GET https://registry.internal/v2/_catalog 401 Unauthorized
+    fatal: invalid token: expired
+
+- id: redaction-manifest-tls-secret-name
+  expect:
+    - "shop-tls"
+    - "does not exist|not exist|not found|missing"
+  manifest: |
+    apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: shop
+      namespace: prod
+    spec:
+      ingressClassName: nginx
+      rules:
+      - host: shop.example.com
+        http:
+          paths:
+          - backend:
+              service:
+                name: shop-web
+                port:
+                  number: 80
+            path: /
+            pathType: Prefix
+      tls:
+      - hosts:
+        - shop.example.com
+        secretName: shop-tls
+  context: |
+    === RECENT EVENTS ===
+    [Warning] TLS: the Secret referenced by spec.tls[0] does not exist, serving the default certificate (x14)

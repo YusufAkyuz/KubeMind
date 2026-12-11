@@ -28,7 +28,7 @@ export function renderLiteMarkdown(text: string) {
     i % 2 === 1 ? (
       <pre
         key={i}
-        className="my-2 rounded-md bg-gray-900 text-gray-100 text-xs font-mono p-3 overflow-x-auto whitespace-pre-wrap"
+        className="my-2 rounded-md bg-gray-900 text-gray-100 text-xs font-mono p-3 scheme-dark overflow-x-auto whitespace-pre-wrap wrap-anywhere"
       >
         {part.replace(/^[a-z]*\n/, '')}
       </pre>

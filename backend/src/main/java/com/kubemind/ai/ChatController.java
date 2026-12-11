@@ -4,11 +4,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -71,23 +69,20 @@ public class ChatController {
 
         %s""";
 
-    private final ChatClient chatClient;
+    private final AiModels models;
     private final ClusterContextProvider contextProvider;
     private final ClusterProfileService clusterProfileService;
     private final RagService ragService;
     private final ChatSessionService chatSessionService;
-    private final String model;
 
-    public ChatController(ChatClient chatClient, ClusterContextProvider contextProvider,
+    public ChatController(AiModels models, ClusterContextProvider contextProvider,
                           ClusterProfileService clusterProfileService, RagService ragService,
-                          ChatSessionService chatSessionService,
-                          @Value("${spring.ai.ollama.chat.options.model}") String model) {
-        this.chatClient = chatClient;
+                          ChatSessionService chatSessionService) {
+        this.models = models;
         this.contextProvider = contextProvider;
         this.clusterProfileService = clusterProfileService;
         this.ragService = ragService;
         this.chatSessionService = chatSessionService;
-        this.model = model;
     }
 
     /** @param sessionId null starts a new conversation; the id comes back in {@value #SESSION_ID_HEADER}. */
@@ -107,6 +102,7 @@ public class ChatController {
     public ResponseEntity<StreamingResponseBody> chat(@PathVariable long clusterId,
                                                       @Valid @RequestBody ChatRequest request,
                                                       Authentication auth) {
+        AiModels.Active ai = models.current(); // before the stream opens, so a failure is a proper error
         // Records the question before the model is called, so an answer that
         // never arrives doesn't take the question down with it.
         ChatSessionService.TurnContext turn =
@@ -121,7 +117,7 @@ public class ChatController {
         StreamingResponseBody body = out -> {
             StringBuilder answer = new StringBuilder();
             try {
-                chatClient.prompt()
+                ai.client().prompt()
                     .system(systemPrompt) // overrides the troubleshooting default system prompt
                     .messages(history)
                     .stream()
@@ -132,8 +128,8 @@ public class ChatController {
                     })
                     .blockLast();
             } catch (Exception e) {
-                log.warn("Chat stream failed: {}", e.getMessage());
-                AiStreaming.writeFallbackSafely(out, e);
+                log.warn("Chat stream failed: {}", AiFailure.forLog(e));
+                AiStreaming.writeFallbackSafely(out, e, ai.provider());
             } finally {
                 // Whatever reached the user gets saved, including a partial answer
                 // from an interrupted stream. A run that produced nothing at all
@@ -141,7 +137,7 @@ public class ChatController {
                 // answer, and the transcript is honest about the question going
                 // unanswered.
                 chatSessionService.completeTurn(
-                    turn.sessionId(), turn.assistantMessageId(), answer.toString(), model);
+                    turn.sessionId(), turn.assistantMessageId(), answer.toString(), ai.provider().model());
             }
         };
 

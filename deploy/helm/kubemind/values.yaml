@@ -58,7 +58,8 @@ auth:
   # cluster registration (the built-in local cluster keeps working).
   encryptionKey: ""
   # Alternatively, point at an existing Secret with keys:
-  #   admin-password, encryption-key, oidc-client-secret (only oidc-client-secret is optional)
+  #   admin-password, encryption-key, db-password,
+  #   oidc-client-secret (optional), ai-api-key (only for a hosted ai.provider)
   existingSecret: ""
   # Optional OIDC/SSO login, additive to the admin/password login above —
   # both stay available together. Blank issuerUri means OIDC is entirely off,
@@ -145,10 +146,47 @@ postgresql:
     username: ""
     password: ""
 
+# ── AI provider ────────────────────────────────────────────────────────────────
+# Who answers Explain, chat, and the YAML helpers.
+#
+# provider: "" (default) -> starts on the Ollama configured below, and an ADMIN can
+#   pick another provider and enter its key under "AI settings" in the UI.
+# provider: ollama -> that Ollama and nothing else; the settings page is read-only.
+#   Choose this if cluster data must never go to a hosted model.
+# provider: openai | anthropic -> a hosted model. "openai" also covers any server
+#   with an OpenAI-compatible API (vLLM, LiteLLM, OpenRouter) via baseUrl. Also
+#   makes the settings page read-only.
+#
+# READ BEFORE SWITCHING: a hosted provider receives resource specs, events and
+# logs from your clusters. Secret data and credentials KubeMind recognises are
+# removed first, but names, images, log text and whatever people type into the
+# chat are not. The UI tells users where requests go. Check that this is allowed
+# for your data. The backend also needs outbound HTTPS to the provider; this
+# chart's NetworkPolicy does not restrict egress, but yours might.
+ai:
+  provider: ""
+  # REQUIRED for openai/anthropic, no default: the model decides your bill.
+  model: ""
+  # REQUIRED for openai/anthropic, except with a baseUrl that needs no key.
+  # With auth.existingSecret set, put it in that Secret as `ai-api-key` instead;
+  # this value is then ignored.
+  apiKey: ""
+  # OpenAI-compatible server or proxy, as its docs give it: https://openrouter.ai/api/v1
+  baseUrl: ""
+  # KubeMind can summarise recurring warnings every 15 minutes without anyone
+  # asking. "" -> only while the model is on a private address; "true"/"false"
+  # to decide yourself.
+  backgroundSummaries: ""
+
 # ── Ollama (local AI model) ────────────────────────────────────────────────────
 # enabled: true  → the chart deploys Ollama and pulls the models on first start
 #                  (chat model ~4.7GB — the first startup takes a while).
 # enabled: false → fill in `external.baseUrl` with a reachable Ollama endpoint.
+#
+# With a hosted ai.provider, Ollama still serves one purpose: the small embedding
+# model behind runbook and past-diagnosis lookup. The bundled one then pulls only
+# that model and uses embeddingOnlyResources. You may also set enabled: false and
+# leave external.baseUrl empty: everything works, minus that lookup.
 ollama:
   enabled: true
   image: ollama/ollama:latest
@@ -164,6 +202,10 @@ ollama:
   resources:
     requests: { cpu: "1", memory: 6Gi }
     limits: { memory: 10Gi }
+  # Used instead of `resources` when ai.provider is hosted.
+  embeddingOnlyResources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 2Gi }
   external:
     baseUrl: ""
 

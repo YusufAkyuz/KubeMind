@@ -32,6 +32,121 @@ class RedactorTest {
     }
 
     @Test
+    void redactsCredentialsWhoseNameIsTheTailOfALongerOne() {
+        // To a plain word boundary "DB_PASSWORD" is a single word, so the
+        // commonest way a credential shows up in a log line used to pass through.
+        assertThat(Redactor.redactText("DB_PASSWORD=hunter2 started")).isEqualTo("DB_PASSWORD=[REDACTED] started");
+        assertThat(Redactor.redactText("export GITHUB_TOKEN=ghp_abc123")).doesNotContain("ghp_abc123");
+        assertThat(Redactor.redactText("spring.datasource.password=pg-pass")).doesNotContain("pg-pass");
+        assertThat(Redactor.redactText("dbPassword: hunter2")).doesNotContain("hunter2");
+        assertThat(Redactor.redactText("SECRET_KEY=django-insecure-x")).doesNotContain("django-insecure-x");
+        assertThat(Redactor.redactText("starting with --api-token=abc123")).doesNotContain("abc123");
+        assertThat(Redactor.redactText("GET /cb?access_token=abc123&state=1")).doesNotContain("abc123");
+    }
+
+    @Test
+    void redactsJsonAndOtherQuotedForms() {
+        assertThat(Redactor.redactText("{\"password\":\"hunter2\",\"user\":\"bob\"}"))
+            .isEqualTo("{\"password\":\"[REDACTED]\",\"user\":\"bob\"}");
+        assertThat(Redactor.redactText("{\"db_password\": \"hunter2\"}")).doesNotContain("hunter2");
+        assertThat(Redactor.redactText("{'token': 'abc def'}")).doesNotContain("abc").doesNotContain("def");
+        // A JSON document logged inside another one: its quotes arrive escaped.
+        assertThat(Redactor.redactText("{\"msg\":\"body: {\\\"password\\\":\\\"hunter2\\\"}\"}"))
+            .doesNotContain("hunter2");
+    }
+
+    @Test
+    void aQuotedValueIsMaskedWholeAndKeepsItsQuotes() {
+        assertThat(Redactor.redactText("password=\"correct horse battery\" user=bob"))
+            .isEqualTo("password=\"[REDACTED]\" user=bob");
+        assertThat(Redactor.redactText("token: 'a b c'")).isEqualTo("token: '[REDACTED]'");
+    }
+
+    @Test
+    void keepsTheNameAndSeparatorAsWritten() {
+        assertThat(Redactor.redactText("password: hunter2")).isEqualTo("password: [REDACTED]");
+        assertThat(Redactor.redactText("PASSWORD = hunter2")).isEqualTo("PASSWORD = [REDACTED]");
+    }
+
+    @Test
+    void leavesLookalikesAlone() {
+        // Each of these carries the fact a diagnosis turns on.
+        for (String line : new String[] {
+            "MountVolume.SetUp failed for volume \"db-secret\" : secret \"db-creds\" not found",
+            "Liveness probe failed: Get \"http://10.0.0.1:8080/oauth/token\": dial tcp 10.0.0.1:8080: connect: connection refused",
+            "secretName: api-tls",
+            "tokens: 15 remaining",
+            "author: jane",
+            "unauthorized: authentication required",
+            "unable to load AWS credentials: NoCredentialProviders: no valid providers in chain",
+            "couldn't find key DB_PASSWORD in Secret default/db-creds",
+        }) {
+            assertThat(Redactor.redactText(line)).isEqualTo(line);
+        }
+    }
+
+    @Test
+    void keepsAStatusReportedAboutACredential() {
+        for (String line : new String[] {
+            "fatal: invalid token: expired",
+            "token: Expired, please log in again",
+            "API key: missing",
+            "auth: required.",
+            "client secret: not found",
+            "{\"msg\":\"refresh token: revoked \"}",
+        }) {
+            assertThat(Redactor.redactText(line)).isEqualTo(line);
+        }
+    }
+
+    @Test
+    void aStatusWordIsNoWayAroundTheMask() {
+        assertThat(Redactor.redactText("password: expired-2024")).isEqualTo("password: [REDACTED]");
+        assertThat(Redactor.redactText("password: invalid!x9")).isEqualTo("password: [REDACTED]");
+        assertThat(Redactor.redactText("password: nothing")).isEqualTo("password: [REDACTED]");
+        // An assignment or a quoted value is never prose.
+        assertThat(Redactor.redactText("DB_PASSWORD=expired")).isEqualTo("DB_PASSWORD=[REDACTED]");
+        assertThat(Redactor.redactText("{\"password\": \"expired\"}")).isEqualTo("{\"password\": \"[REDACTED]\"}");
+        assertThat(Redactor.redactEnvValue("DB_PASSWORD", "expired")).isEqualTo(Redactor.MASK);
+        // The next credential on the line is still found.
+        assertThat(Redactor.redactText("token: expired, password: hunter2")).isEqualTo("token: expired, password: [REDACTED]");
+    }
+
+    @Test
+    void aLongUnbrokenRunIsScannedOnce() {
+        // 200k characters that could all be part of a name, and no credential
+        // word to end it: quadratic matching here would take minutes.
+        String blob = "a-b_c.".repeat(33_000) + " done";
+
+        assertThat(org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+            java.time.Duration.ofSeconds(5), () -> Redactor.redactText(blob))).endsWith(" done");
+    }
+
+    @Test
+    void aLongQuotedValueIsMaskedNotAStackOverflow() {
+        // Each of these threw StackOverflowError while the value was matched by
+        // an ordinary repeated group — and an Error is not a redaction.
+        String plain = "{\"secret\":\"" + "x".repeat(200_000) + "\"} tail";
+        String escapes = "{\"secret\":\"" + "a\\n".repeat(100_000) + "\"} tail";
+        String unterminated = "password=\"" + "a\\n".repeat(100_000);
+
+        assertThat(Redactor.redactText(plain)).isEqualTo("{\"secret\":\"[REDACTED]\"} tail");
+        assertThat(Redactor.redactText(escapes)).isEqualTo("{\"secret\":\"[REDACTED]\"} tail");
+        assertThat(Redactor.redactText(unterminated)).isEqualTo("password=[REDACTED]");
+    }
+
+    @Test
+    void redactingTwiceChangesNothingMore() {
+        // Context is redacted where it is collected and again where it is
+        // stored; the second pass must not eat what the first one left.
+        String once = Redactor.redactText(
+            "DB_PASSWORD=hunter2 {\"token\":\"abc\",\"user\":\"bob\"} {\\\"secret\\\":\\\"x\\\"} Authorization: Bearer abc123def456ghi789");
+
+        assertThat(once).contains("\"user\":\"bob\"").doesNotContain("hunter2").doesNotContain("abc");
+        assertThat(Redactor.redactText(once)).isEqualTo(once);
+    }
+
+    @Test
     void redactsJwt() {
         String jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpM";
         assertThat(Redactor.redactText("got token " + jwt)).doesNotContain(jwt);

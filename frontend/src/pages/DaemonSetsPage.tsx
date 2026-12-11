@@ -20,7 +20,7 @@ const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'status', label: 'Status' },
   { key: 'ready', label: 'Ready' },
-  { key: 'image', label: 'Image', className: 'hidden lg:table-cell' },
+  { key: 'image', label: 'Image', className: 'hidden @2xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -57,7 +57,7 @@ export function DaemonSetsPage() {
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{d.namespace}</Td>}
               <Td><StatusBadge status={status(d)} /></Td>
               <Td className="tabular-nums text-gray-500 dark:text-neutral-400">{d.ready}/{d.desired}</Td>
-              <Td className="hidden lg:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
+              <Td className="hidden @2xl:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
                 {d.image ?? '—'}
               </Td>
               <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(d.creationTimestamp)}</Td>

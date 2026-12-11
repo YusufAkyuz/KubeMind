@@ -6,7 +6,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -73,11 +72,11 @@ public class ResourceAssistController {
         If the manifest looks solid, say so plainly. Never invent fields that are not
         present. This is advisory only — you are not applying anything.""";
 
-    private final ChatClient chatClient;
+    private final AiModels models;
     private final ResourceCreationService resourceCreationService;
 
-    public ResourceAssistController(ChatClient chatClient, ResourceCreationService resourceCreationService) {
-        this.chatClient = chatClient;
+    public ResourceAssistController(AiModels models, ResourceCreationService resourceCreationService) {
+        this.models = models;
         this.resourceCreationService = resourceCreationService;
     }
 
@@ -90,7 +89,7 @@ public class ResourceAssistController {
                                        @Valid @RequestBody DraftRequest request) {
         String allowedKinds = String.join(", ", resourceCreationService.allowedKinds());
         String system = DRAFT_SYSTEM.formatted(ns, allowedKinds, ns);
-        return out -> streamCompletion(out, system, request.prompt());
+        return streamCompletion(system, request.prompt());
     }
 
     @PostMapping(value = "/analyze", produces = MediaType.TEXT_PLAIN_VALUE + ";charset=UTF-8")
@@ -99,22 +98,27 @@ public class ResourceAssistController {
         String system = ANALYZE_SYSTEM.formatted(ns);
         // The pasted manifest is user-authored, possibly copy-pasted from a real
         // Secret — scrub it before it reaches the model, same as everywhere else.
-        String redacted = Redactor.redactText(request.yaml());
-        return out -> streamCompletion(out, system, redacted);
+        // Structure-aware, so that hiding a value doesn't turn valid YAML into
+        // something the model then reports as a syntax error.
+        String redacted = ManifestCredentialMask.redactForReading(request.yaml());
+        return streamCompletion(system, redacted);
     }
 
-    private void streamCompletion(java.io.OutputStream out, String system, String userMessage) {
-        try {
-            chatClient.prompt()
-                .system(system) // overrides the troubleshooting default system prompt
-                .user(userMessage)
-                .stream()
-                .content()
-                .doOnNext(token -> AiStreaming.writeChunk(out, token))
-                .blockLast();
-        } catch (Exception e) {
-            log.warn("AI assist stream failed: {}", e.getMessage());
-            AiStreaming.writeFallbackSafely(out, e);
-        }
+    private StreamingResponseBody streamCompletion(String system, String userMessage) {
+        AiModels.Active ai = models.current(); // before the stream opens, so a failure is a proper error
+        return out -> {
+            try {
+                ai.client().prompt()
+                    .system(system) // overrides the troubleshooting default system prompt
+                    .user(userMessage)
+                    .stream()
+                    .content()
+                    .doOnNext(token -> AiStreaming.writeChunk(out, token))
+                    .blockLast();
+            } catch (Exception e) {
+                log.warn("AI assist stream failed: {}", AiFailure.forLog(e));
+                AiStreaming.writeFallbackSafely(out, e, ai.provider());
+            }
+        };
     }
 }

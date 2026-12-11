@@ -46,10 +46,29 @@ jdbc:postgresql://{{ include "kubemind.fullname" . }}-postgresql:5432/{{ .Values
 {{- end -}}
 {{- end -}}
 
-{{/* Ollama base URL: bundled service, or the user's external one */}}
+{{/* Validated here so a mistake fails `helm install`, not the pod's first boot */}}
+{{- define "kubemind.aiProvider" -}}
+{{- $provider := lower (default "ollama" .Values.ai.provider) -}}
+{{- if not (has $provider (list "ollama" "openai" "anthropic")) -}}
+{{- fail (printf "ai.provider is %q, but must be one of: ollama, openai, anthropic" .Values.ai.provider) -}}
+{{- end -}}
+{{- if ne $provider "ollama" -}}
+{{- $_ := required (printf "ai.model is required when ai.provider is %s" $provider) .Values.ai.model -}}
+{{- $keyless := and (eq $provider "openai") .Values.ai.baseUrl -}}
+{{- if not (or .Values.ai.apiKey .Values.auth.existingSecret $keyless) -}}
+{{- fail (printf "ai.apiKey is required when ai.provider is %s (or put ai-api-key in auth.existingSecret)" $provider) -}}
+{{- end -}}
+{{- end -}}
+{{- $provider -}}
+{{- end -}}
+
+{{/* Ollama base URL: bundled service, or the user's external one. Empty only with
+     a hosted provider, which can do without Ollama. */}}
 {{- define "kubemind.ollamaBaseUrl" -}}
 {{- if .Values.ollama.enabled -}}
 http://{{ include "kubemind.fullname" . }}-ollama:11434
+{{- else if ne (include "kubemind.aiProvider" .) "ollama" -}}
+{{- .Values.ollama.external.baseUrl -}}
 {{- else -}}
 {{- required "ollama.external.baseUrl is required when ollama.enabled is false" .Values.ollama.external.baseUrl -}}
 {{- end -}}

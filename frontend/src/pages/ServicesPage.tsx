@@ -22,7 +22,7 @@ import type { ServiceResource } from '../types/k8s'
 const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'type', label: 'Type' },
-  { key: 'clusterIP', label: 'Cluster IP', className: 'hidden md:table-cell' },
+  { key: 'clusterIP', label: 'Cluster IP', className: 'hidden @[600px]:table-cell' },
   { key: 'ports', label: 'Ports' },
   { key: 'age', label: 'Age' },
 ]
@@ -53,7 +53,7 @@ export function ServicesPage() {
               <Td className="font-medium text-gray-900 dark:text-neutral-100">{s.name}<ManagedByBadge managedBy={s.managedBy} /></Td>
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{s.namespace}</Td>}
               <Td className="text-gray-500 dark:text-neutral-400">{s.type}</Td>
-              <Td className="hidden md:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500">{s.clusterIP ?? '—'}</Td>
+              <Td className="hidden @[600px]:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500">{s.clusterIP ?? '—'}</Td>
               <Td className="font-mono text-xs text-gray-500 dark:text-neutral-400">{s.ports.join(', ') || '—'}</Td>
               <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(s.creationTimestamp)}</Td>
             </Tr>

@@ -23,8 +23,8 @@ const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'status', label: 'Status' },
   { key: 'ready', label: 'Ready' },
-  { key: 'strategy', label: 'Strategy', className: 'hidden md:table-cell' },
-  { key: 'image', label: 'Image', className: 'hidden lg:table-cell' },
+  { key: 'strategy', label: 'Strategy', className: 'hidden @[600px]:table-cell' },
+  { key: 'image', label: 'Image', className: 'hidden @2xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -83,8 +83,8 @@ export function DeploymentsPage() {
               {showNsColumn && <Td className="text-gray-500 dark:text-neutral-400">{d.namespace}</Td>}
               <Td><StatusBadge status={replicaStatus(d)} /></Td>
               <Td className="tabular-nums text-gray-500 dark:text-neutral-400">{d.readyReplicas}/{d.desiredReplicas}</Td>
-              <Td className="hidden md:table-cell text-xs text-gray-400 dark:text-neutral-500">{d.strategy}</Td>
-              <Td className="hidden lg:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
+              <Td className="hidden @[600px]:table-cell text-xs text-gray-400 dark:text-neutral-500">{d.strategy}</Td>
+              <Td className="hidden @2xl:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500 max-w-[240px] truncate">
                 {d.image ?? '—'}
               </Td>
               <Td className="text-gray-400 dark:text-neutral-500 tabular-nums">{formatAge(d.creationTimestamp)}</Td>

@@ -20,9 +20,9 @@ const COLUMNS = [
   { key: 'name', label: 'Name' },
   { key: 'status', label: 'Status' },
   { key: 'roles', label: 'Roles' },
-  { key: 'version', label: 'Version', className: 'hidden md:table-cell' },
-  { key: 'cpu', label: 'CPU', className: 'hidden lg:table-cell' },
-  { key: 'memory', label: 'Memory', className: 'hidden lg:table-cell' },
+  { key: 'version', label: 'Version', className: 'hidden @[600px]:table-cell' },
+  { key: 'cpu', label: 'CPU', className: 'hidden @2xl:table-cell' },
+  { key: 'memory', label: 'Memory', className: 'hidden @2xl:table-cell' },
   { key: 'age', label: 'Age' },
 ]
 
@@ -74,13 +74,13 @@ export function NodesPage() {
               <Td className="font-medium text-gray-900 dark:text-neutral-100">{node.name}</Td>
               <Td><StatusBadge status={node.status} /></Td>
               <Td className="text-gray-500 dark:text-neutral-400">{node.roles}</Td>
-              <Td className="hidden md:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500">{node.kubeletVersion ?? '—'}</Td>
-              <Td className="hidden lg:table-cell text-gray-500 dark:text-neutral-400">
+              <Td className="hidden @[600px]:table-cell font-mono text-xs text-gray-400 dark:text-neutral-500">{node.kubeletVersion ?? '—'}</Td>
+              <Td className="hidden @2xl:table-cell text-gray-500 dark:text-neutral-400">
                 {metricsByName.get(node.name)?.cpuUsage
                   ? `${metricsByName.get(node.name)!.cpuUsage} / ${node.cpuCapacity ?? '—'}`
                   : node.cpuCapacity ?? '—'}
               </Td>
-              <Td className="hidden lg:table-cell text-gray-500 dark:text-neutral-400">
+              <Td className="hidden @2xl:table-cell text-gray-500 dark:text-neutral-400">
                 {metricsByName.get(node.name)?.memoryUsage
                   ? `${metricsByName.get(node.name)!.memoryUsage} / ${node.memoryCapacity ?? '—'}`
                   : node.memoryCapacity ?? '—'}

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { formatAge } from '../utils/format'
 import { renderLiteMarkdown } from '../utils/markdownLite'
+import { AiDataNotice, AiDisclaimer } from './AiNotice'
 import type { ClusterInsights } from '../types/k8s'
 
 interface Props {
@@ -83,9 +84,10 @@ export function ClusterInsightsPanel({ clusterId }: Props) {
           </div>
         )}
 
-        <p className="pt-2 border-t border-gray-100 dark:border-neutral-800 text-xs text-gray-400 dark:text-neutral-500">
-          AI-generated — verify before acting.
-        </p>
+        <div className="pt-2 border-t border-gray-100 dark:border-neutral-800 space-y-1">
+          <AiDisclaimer />
+          <AiDataNotice />
+        </div>
       </div>
     </div>
   )

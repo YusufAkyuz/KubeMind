@@ -38,6 +38,7 @@ class ClusterProfileServiceTest {
     private AuditLogRepository auditLogRepository;
     private ChatClient chatClient;
     private ClusterProfileService service;
+    private java.util.function.Function<Boolean, ClusterProfileService> newService;
 
     // In-memory stand-in for the (cluster_id, section) upsert the real JPA repository does —
     // this test cares about ClusterProfileService's aggregation/merge/hash logic, not JPA itself.
@@ -70,8 +71,15 @@ class ClusterProfileServiceTest {
         when(chatClient.prompt().user(anyString()).call().content()).thenReturn("coredns keeps crashing under memory pressure.");
         org.mockito.Mockito.clearInvocations(chatClient); // stubbing above itself invokes prompt() once
 
-        service = new ClusterProfileService(clientFactory, clusterRepository, auditLogRepository,
-            aiDiagnosisRepository, profileRepository, chatClient, new ObjectMapper());
+        newService = backgroundSummaries -> {
+            AiModels models = mock(AiModels.class);
+            when(models.backgroundSummaries()).thenReturn(backgroundSummaries);
+            when(models.current()).thenReturn(new AiModels.Active(
+                new AiProvider(AiProvider.Kind.OLLAMA, "m", "http://localhost:11434", ""), chatClient));
+            return new ClusterProfileService(clientFactory, clusterRepository, auditLogRepository,
+                aiDiagnosisRepository, profileRepository, models, new ObjectMapper());
+        };
+        service = newService.apply(true);
 
         client.nodes().resource(new NodeBuilder()
             .withNewMetadata().withName("node-1").endMetadata()
@@ -117,6 +125,36 @@ class ClusterProfileServiceTest {
         assertThat(service.buildBriefing(0L))
             .contains("DELETE_RESOURCE")
             .contains("ConfigMap/default/app-config");
+    }
+
+    private void createWarning() {
+        client.resources(Event.class).inNamespace("default").resource(new EventBuilder()
+            .withNewMetadata().withName("evt-bg").withNamespace("default").endMetadata()
+            .withType("Warning").withReason("BackOff").withCount(3)
+            .withInvolvedObject(new ObjectReferenceBuilder().withKind("Pod").withNamespace("default").withName("broken-pod").build())
+            .build()).create();
+    }
+
+    @Test
+    void nothingIsSentUnaskedWhileSummariesAreOff() {
+        createWarning();
+
+        newService.apply(false).refreshCluster(0L);
+
+        verify(chatClient, org.mockito.Mockito.never()).prompt();
+        // The patterns are counted, not written by a model, so they are still there.
+        assertThat(service.buildBriefing(0L)).contains("BackOff");
+    }
+
+    @Test
+    void turningSummariesOnTakesEffectWithoutANewPattern() {
+        createWarning();
+        newService.apply(false).refreshCluster(0L);
+
+        newService.apply(true).refreshCluster(0L);
+
+        verify(chatClient).prompt();
+        assertThat(service.buildBriefing(0L)).contains("coredns keeps crashing");
     }
 
     @Test
