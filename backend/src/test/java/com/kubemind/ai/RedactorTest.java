@@ -86,6 +86,33 @@ class RedactorTest {
     }
 
     @Test
+    void keepsAStatusReportedAboutACredential() {
+        for (String line : new String[] {
+            "fatal: invalid token: expired",
+            "token: Expired, please log in again",
+            "API key: missing",
+            "auth: required.",
+            "client secret: not found",
+            "{\"msg\":\"refresh token: revoked \"}",
+        }) {
+            assertThat(Redactor.redactText(line)).isEqualTo(line);
+        }
+    }
+
+    @Test
+    void aStatusWordIsNoWayAroundTheMask() {
+        assertThat(Redactor.redactText("password: expired-2024")).isEqualTo("password: [REDACTED]");
+        assertThat(Redactor.redactText("password: invalid!x9")).isEqualTo("password: [REDACTED]");
+        assertThat(Redactor.redactText("password: nothing")).isEqualTo("password: [REDACTED]");
+        // An assignment or a quoted value is never prose.
+        assertThat(Redactor.redactText("DB_PASSWORD=expired")).isEqualTo("DB_PASSWORD=[REDACTED]");
+        assertThat(Redactor.redactText("{\"password\": \"expired\"}")).isEqualTo("{\"password\": \"[REDACTED]\"}");
+        assertThat(Redactor.redactEnvValue("DB_PASSWORD", "expired")).isEqualTo(Redactor.MASK);
+        // The next credential on the line is still found.
+        assertThat(Redactor.redactText("token: expired, password: hunter2")).isEqualTo("token: expired, password: [REDACTED]");
+    }
+
+    @Test
     void aLongUnbrokenRunIsScannedOnce() {
         // 200k characters that could all be part of a name, and no credential
         // word to end it: quadratic matching here would take minutes.

@@ -15,7 +15,7 @@
 # * AI features expect an Ollama at OLLAMA_BASE_URL. The default points at the
 #   Docker host's native Ollama (host.docker.internal:11434) — on macOS that's
 #   your Metal-accelerated Ollama app, which is faster than anything in a
-#   container anyway. Or set KUBEMIND_AI_PROVIDER to use a hosted model.
+#   container anyway. Or pick a hosted model under "AI settings" in the UI.
 # * The built-in "local" cluster (id 0) resolves from ~/.kube/config mounted
 #   into the backend. Careful with kind/minikube: their kubeconfig points at
 #   127.0.0.1, which inside a container is the container itself. Either
@@ -48,17 +48,20 @@ services:
       SPRING_DATASOURCE_USERNAME: kubemind
       SPRING_DATASOURCE_PASSWORD: ${KUBEMIND_DB_PASSWORD:?set KUBEMIND_DB_PASSWORD}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      # Blank: an admin picks the provider under "AI settings" in the UI, starting from
+      # Ollama. Set (even to ollama), these decide and that page is read-only.
       # Optional hosted model instead of Ollama: openai (or anything compatible) |
       # anthropic. Resource specs, events and logs then go to that provider, with
       # recognised credentials removed. Key and model are required with it; see the
       # ai block in the Helm chart's values.yaml for what each one does.
-      KUBEMIND_AI_PROVIDER: ${KUBEMIND_AI_PROVIDER:-ollama}
+      KUBEMIND_AI_PROVIDER: ${KUBEMIND_AI_PROVIDER:-}
       KUBEMIND_AI_API_KEY: ${KUBEMIND_AI_API_KEY:-}
       KUBEMIND_AI_MODEL: ${KUBEMIND_AI_MODEL:-}
       KUBEMIND_AI_BASE_URL: ${KUBEMIND_AI_BASE_URL:-}
       KUBEMIND_AI_BACKGROUND_SUMMARIES: ${KUBEMIND_AI_BACKGROUND_SUMMARIES:-}
       KUBEMIND_ADMIN_PASSWORD: ${KUBEMIND_ADMIN_PASSWORD:?set KUBEMIND_ADMIN_PASSWORD}
-      # openssl rand -base64 32 — required to register remote clusters.
+      # openssl rand -base64 32 — required to register remote clusters and to save an
+      # AI API key in the UI.
       KUBEMIND_ENCRYPTION_KEY: ${KUBEMIND_ENCRYPTION_KEY:-}
       # Optional SSO login, additive to the admin/password login above. All
       # blank by default -> OIDC is entirely off; local login is untouched.

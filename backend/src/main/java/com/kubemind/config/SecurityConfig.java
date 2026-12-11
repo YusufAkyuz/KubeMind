@@ -1,5 +1,7 @@
 package com.kubemind.config;
 
+import com.kubemind.auth.AccountSessionFilter;
+import com.kubemind.auth.AccountSessions;
 import com.kubemind.auth.oidc.KubemindOidcProperties;
 import com.kubemind.auth.oidc.KubemindOidcUserService;
 import com.kubemind.auth.oidc.SsoAvailabilityFilter;
@@ -35,11 +37,13 @@ import org.springframework.security.web.authentication.logout.LogoutSuccessHandl
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -66,7 +70,8 @@ public class SecurityConfig {
                                                    PrivilegedFeatures privilegedFeatures,
                                                    KubemindOidcProperties oidcProperties,
                                                    ClientRegistrationRepository oidcClientRegistrations,
-                                                   KubemindOidcUserService oidcUserService) throws Exception {
+                                                   KubemindOidcUserService oidcUserService,
+                                                   AccountSessions accountSessions) throws Exception {
         // Built outside the authorizeHttpRequests lambda on purpose: these depend on
         // an install-level flag, and inlining them there would shadow its parameter.
         var clusterTerminalRule = privilegedFeatures.isEnabled()
@@ -82,12 +87,15 @@ public class SecurityConfig {
         // properties object, so the two can never disagree about it.
         boolean oidcConfigured = oidcProperties.enabled();
 
+        CsrfTokenRepository csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        LogoutSuccessHandler onLogout = logoutSuccessHandler(oidcConfigured, oidcClientRegistrations);
+
         http
             // SPA CSRF setup (Spring Security 6 reference recipe): the token lives in a
             // readable XSRF-TOKEN cookie, axios echoes it back as X-XSRF-TOKEN on every
             // mutating request. BREACH protection stays on for server-rendered use.
             .csrf(csrf -> csrf
-                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRepository(csrfTokens)
                 .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                 // The port-forward proxy (see PortForwardController) passes through arbitrary
                 // HTTP traffic to a Service inside the cluster — that traffic's own POST/PUT
@@ -96,6 +104,7 @@ public class SecurityConfig {
                 // token, and the route is ADMIN-gated + audited at session-open time.
                 .ignoringRequestMatchers("/api/port-forward/**"))
             .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
+            .addFilterAfter(new AccountSessionFilter(accountSessions), SecurityContextHolderFilter.class)
             .authorizeHttpRequests(auth -> auth
                 // Every SSE/streaming endpoint (watches, log tail, AI streams) finishes as an
                 // ASYNC dispatch back through this chain. Spring Security re-authorizes those
@@ -140,7 +149,12 @@ public class SecurityConfig {
                     response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Authentication required")))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")
-                .logoutSuccessHandler(logoutSuccessHandler(oidcConfigured, oidcClientRegistrations)));
+                .logoutSuccessHandler((request, response, authentication) -> {
+                    // Logging out drops the CSRF cookie, and CsrfCookieFilter never sees this
+                    // request. Without a new one here, the next sign-in was refused with a 403.
+                    csrfTokens.saveToken(csrfTokens.generateToken(request), request, response);
+                    onLogout.onLogoutSuccess(request, response, authentication);
+                }));
 
         // Registered unconditionally: it only ever acts on /oauth2/authorization/**,
         // and those paths need an answer in both shapes of "SSO isn't going to

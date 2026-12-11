@@ -68,9 +68,10 @@ spec:
                   name: {{ include "kubemind.secretName" . }}
                   key: db-password
             {{- $aiProvider := include "kubemind.aiProvider" . }}
-            # See the ai block in values.yaml.
+            # See the ai block in values.yaml. Blank leaves the choice to the AI
+            # settings page; a value here makes that page read-only.
             - name: KUBEMIND_AI_PROVIDER
-              value: {{ $aiProvider | quote }}
+              value: {{ .Values.ai.provider | default "" | lower | quote }}
             - name: KUBEMIND_AI_BACKGROUND_SUMMARIES
               value: {{ .Values.ai.backgroundSummaries | toString | quote }}
             {{- if ne $aiProvider "ollama" }}

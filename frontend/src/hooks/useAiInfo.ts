@@ -10,13 +10,17 @@ export interface AiInfo {
   external: boolean
 }
 
-/** Fixed for the lifetime of the deployment, like useAppConfig, but needs a login. */
+/**
+ * An admin can switch the provider while someone else has a page open, and this
+ * is what tells that person their next request leaves the network. Hence the
+ * polling: never more than a minute out of date.
+ */
 export function useAiInfo() {
   return useQuery<AiInfo>({
     queryKey: ['ai-info'],
     queryFn: async () => (await api.get<AiInfo>('/ai/info')).data,
-    staleTime: Infinity,
-    gcTime: Infinity,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
     retry: false,
   })
 }

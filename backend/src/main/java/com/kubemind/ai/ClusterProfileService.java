@@ -7,8 +7,6 @@ import com.kubemind.cluster.ClusterRepository;
 import io.fabric8.kubernetes.api.model.Event;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -22,7 +20,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -57,40 +54,20 @@ public class ClusterProfileService {
     private final AuditLogRepository auditLogRepository;
     private final AiDiagnosisRepository aiDiagnosisRepository;
     private final ClusterProfileRepository profileRepository;
-    private final ChatClient chatClient;
+    private final AiModels models;
     private final ObjectMapper objectMapper;
-    private final boolean backgroundSummaries;
 
     public ClusterProfileService(ClusterClientFactory clientFactory, ClusterRepository clusterRepository,
                                  AuditLogRepository auditLogRepository, AiDiagnosisRepository aiDiagnosisRepository,
-                                 ClusterProfileRepository profileRepository, ChatClient chatClient,
-                                 ObjectMapper objectMapper, AiProvider provider,
-                                 @Value("${kubemind.ai.background-summaries:}") String backgroundSummaries) {
+                                 ClusterProfileRepository profileRepository, AiModels models,
+                                 ObjectMapper objectMapper) {
         this.clientFactory = clientFactory;
         this.clusterRepository = clusterRepository;
         this.auditLogRepository = auditLogRepository;
         this.aiDiagnosisRepository = aiDiagnosisRepository;
         this.profileRepository = profileRepository;
-        this.chatClient = chatClient;
+        this.models = models;
         this.objectMapper = objectMapper;
-        this.backgroundSummaries = backgroundSummariesEnabled(backgroundSummaries, provider);
-        log.info("AI incident summaries in the background: {}", this.backgroundSummaries ? "on" : "off");
-    }
-
-    /**
-     * The one model call nobody clicks for. Unless set explicitly it runs only
-     * while the model is on the private network: sending cluster data out — and
-     * paying for it — every time a warning count moves should be somebody's
-     * decision. The pattern list itself doesn't need the model and stays.
-     */
-    static boolean backgroundSummariesEnabled(String setting, AiProvider provider) {
-        return switch (setting == null ? "" : setting.trim().toLowerCase(Locale.ROOT)) {
-            case "" -> !provider.external();
-            case "true" -> true;
-            case "false" -> false;
-            default -> throw new IllegalStateException(
-                "KUBEMIND_AI_BACKGROUND_SUMMARIES must be true, false, or left unset.");
-        };
     }
 
     // ── Scheduling ───────────────────────────────────────────────────────────
@@ -106,9 +83,9 @@ public class ClusterProfileService {
     private static final Set<String> NON_MUTATING_ACTIONS = Set.of(
         "EXEC_POD", "OPEN_CLUSTER_TERMINAL", "NODE_EXEC", "OPEN_PORT_FORWARD",
         "REVEAL_SECRET", "REVEAL_HELM_VALUES", "CREATE_RUNBOOK", "DELETE_RUNBOOK",
-        "RESET_USER_PASSWORD", "CREATE_USER", "DELETE_USER",
+        "RESET_USER_PASSWORD", "CHANGE_OWN_PASSWORD", "CREATE_USER", "DELETE_USER",
         "REQUEST_CLUSTER", "APPROVE_CLUSTER", "REJECT_CLUSTER", "DELETE_CLUSTER",
-        "ADD_HELM_REPO", "REMOVE_HELM_REPO", "LINK_HELM_CHART_REF");
+        "UPDATE_AI_SETTINGS", "ADD_HELM_REPO", "REMOVE_HELM_REPO", "LINK_HELM_CHART_REF");
 
     @Scheduled(fixedDelay = 900_000, initialDelay = 60_000)
     public void refreshAll() {
@@ -316,6 +293,7 @@ public class ClusterProfileService {
             .limit(MAX_INCIDENT_PATTERNS)
             .toList();
 
+        boolean backgroundSummaries = models.backgroundSummaries();
         String rawHash = sha256(merged.stream()
             .map(p -> p.signature() + ":" + p.count())
             .sorted()
@@ -346,7 +324,7 @@ public class ClusterProfileService {
             + "sentences, focused on what's most concerning. No preamble, no markdown headers.\n\n"
             + Redactor.redactText(bullets);
         try {
-            String result = chatClient.prompt().user(prompt).call().content();
+            String result = models.current().client().prompt().user(prompt).call().content();
             return result != null && !result.isBlank() ? result.strip() : null;
         } catch (Exception e) {
             log.debug("Incident narrative generation failed: {}", AiFailure.forLog(e));

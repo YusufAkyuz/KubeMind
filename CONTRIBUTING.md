@@ -90,7 +90,7 @@ cd backend && mvn test
 cd frontend && npm run build && npm test
 ```
 
-There is also an **AI eval harness** that scores the "Explain" prompt/model against 40
+There is also an **AI eval harness** that scores the "Explain" prompt/model against 41
 broken-resource fixtures. It needs a running Ollama and is **not** part of normal `mvn test`.
 Run it before and after any prompt, model or redaction change and compare scores:
 
@@ -100,7 +100,7 @@ mvn test -Dtest=EvalHarness -Deval=true                    # full run (~10 min)
 mvn test -Dtest=EvalHarness -Deval=true -Deval.filter=oom  # subset by scenario id
 ```
 
-To score a hosted model, set the app's own variables for the command. This sends 40 requests
+To score a hosted model, set the app's own variables for the command. This sends 41 requests
 on your account; the fixtures are invented, so no cluster data is involved:
 
 ```bash
@@ -113,12 +113,12 @@ billed one. Each run prints its token use and saves every answer under `backend/
 Answers vary between runs, so a difference of a fixture or two means little on its own.
 
 Fixtures live in `backend/src/test/resources/eval/scenarios.yaml`. A fixture passes when the
-answer contains the expected terms, which measures "names the right cause", not how good the
+answer contains the expected terms and none of its `reject` terms, which measures "names the right cause", not how good the
 advice is.
 
 | Model | Score | Measured |
 |---|---|---|
-| `qwen2.5-coder:7b` (default) | 38, 40 and 38 of 40 over three runs | 2026-12-10 |
+| `qwen2.5-coder:7b` (default) | 41 of 41 in each of three runs | 2026-12-10 |
 
 ## Project conventions
 

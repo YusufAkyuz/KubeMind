@@ -45,8 +45,10 @@ class AiYamlEditControllerTest {
     @BeforeEach
     void setUp() {
         chatClient = mock(ChatClient.class, RETURNS_DEEP_STUBS);
-        controller = new AiYamlEditController(chatClient,
-            new AiProvider(AiProvider.Kind.OLLAMA, "test-model", "http://localhost:11434", ""));
+        AiModels models = mock(AiModels.class);
+        when(models.current()).thenReturn(new AiModels.Active(
+            new AiProvider(AiProvider.Kind.OLLAMA, "test-model", "http://localhost:11434", ""), chatClient));
+        controller = new AiYamlEditController(models);
     }
 
     private void modelReplies(String... tokens) {

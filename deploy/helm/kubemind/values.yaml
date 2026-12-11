@@ -149,10 +149,13 @@ postgresql:
 # ── AI provider ────────────────────────────────────────────────────────────────
 # Who answers Explain, chat, and the YAML helpers.
 #
-# provider: ollama (default) -> the Ollama configured below; cluster data stays
-#   where that Ollama runs.
+# provider: "" (default) -> starts on the Ollama configured below, and an ADMIN can
+#   pick another provider and enter its key under "AI settings" in the UI.
+# provider: ollama -> that Ollama and nothing else; the settings page is read-only.
+#   Choose this if cluster data must never go to a hosted model.
 # provider: openai | anthropic -> a hosted model. "openai" also covers any server
-#   with an OpenAI-compatible API (vLLM, LiteLLM, OpenRouter) via baseUrl.
+#   with an OpenAI-compatible API (vLLM, LiteLLM, OpenRouter) via baseUrl. Also
+#   makes the settings page read-only.
 #
 # READ BEFORE SWITCHING: a hosted provider receives resource specs, events and
 # logs from your clusters. Secret data and credentials KubeMind recognises are
@@ -161,7 +164,7 @@ postgresql:
 # for your data. The backend also needs outbound HTTPS to the provider; this
 # chart's NetworkPolicy does not restrict egress, but yours might.
 ai:
-  provider: ollama
+  provider: ""
   # REQUIRED for openai/anthropic, no default: the model decides your bill.
   model: ""
   # REQUIRED for openai/anthropic, except with a baseUrl that needs no key.

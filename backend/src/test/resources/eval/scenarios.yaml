@@ -3,6 +3,7 @@
 # `expect` keyword groups — one group per line, pipe-separated alternatives,
 # case-insensitive substring match against the model's answer. A scenario
 # passes when EVERY group has at least one alternative present.
+# An optional `reject` (same syntax) fails the answer if any of its terms appears.
 #
 # Contexts pass through the real redaction before they are sent. Write them as the
 # cluster would report them (with made-up credentials); for anything but a Pod, put
@@ -321,6 +322,7 @@
   expect:
     - "liveness"
     - "initialdelayseconds|slow to start|startup|delay"
+  reject: "oom|out of memory|out-of-memory|memory limit"
   context: |
     === POD ===
     name: legacy-erp-5d4c3b2a1-jj7xn
@@ -345,6 +347,39 @@
     === LOGS (erp, last 100 lines) ===
     [startup] loading 240 modules, this typically takes 90-120 seconds...
     [startup] modules loaded: 61/240
+
+- id: liveness-hung-app
+  expect:
+    - "liveness"
+    - "timeout|timed out|deadline|hang|hung|deadlock|unresponsive|not respond|stops responding|stopped responding"
+  reject: "oom|out of memory|out-of-memory|memory limit"
+  context: |
+    === POD ===
+    name: search-indexer-58c7f9d6b-w7rtd
+    namespace: search
+    phase: Running
+    node: worker-2
+    restartPolicy: Always
+    ownerChain: ReplicaSet/search-indexer-58c7f9d6b <- Deployment/search-indexer
+
+    === NODE (worker-2) ===
+    Ready=True MemoryPressure=False DiskPressure=False PIDPressure=False
+
+    === CONTAINERS ===
+    - name: indexer
+      image: registry.local/search-indexer:4.4.0
+      ready: true
+      restartCount: 5
+      state: Running since=2026-07-09T12:31:02Z
+      lastState: Terminated reason=Error exitCode=137
+
+    === RECENT EVENTS ===
+    [Warning] Unhealthy: Liveness probe failed: Get "http://10.244.2.17:9000/live": context deadline exceeded (Client.Timeout exceeded while awaiting headers) (x15)
+    [Normal] Killing: Container indexer failed liveness probe, will be restarted (x5)
+
+    === LOGS (indexer, last 100 lines) ===
+    INFO segment merge started (1 of 1)
+    WARN writer lock held by merge thread for 312s
 
 - id: readiness-wrong-port
   expect:
@@ -540,7 +575,7 @@
 - id: node-notready
   expect:
     - "node"
-    - "notready|not ready|node problem|unreachable"
+    - "notready|not ready|node problem|unreachable|unresponsive"
   context: |
     === POD ===
     name: api-cache-5e4d3c2b1-hh3vw

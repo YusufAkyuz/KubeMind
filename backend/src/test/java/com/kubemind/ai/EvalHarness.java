@@ -8,10 +8,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.model.anthropic.autoconfigure.AnthropicChatAutoConfiguration;
-import org.springframework.ai.model.chat.client.autoconfigure.ChatClientAutoConfiguration;
-import org.springframework.ai.model.ollama.autoconfigure.OllamaChatAutoConfiguration;
-import org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration;
+import org.springframework.ai.retry.autoconfigure.SpringAiRetryAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -56,10 +53,12 @@ import static org.junit.jupiter.api.Assertions.fail;
 class EvalHarness {
 
     /**
+     * @param reject   terms that fail the answer if present: a wrong diagnosis can
+     *                 still mention every expected word. May be null.
      * @param manifest for anything but a Pod: the object's YAML, which production
      *                 masks by structure rather than as text. May be null.
      */
-    record Scenario(String id, List<String> expect, String manifest, String context) {
+    record Scenario(String id, List<String> expect, String reject, String manifest, String context) {
 
         /** What the context collectors would hand to the model. */
         String redacted() {
@@ -68,7 +67,7 @@ class EvalHarness {
         }
     }
 
-    record ScenarioResult(String id, boolean passed, List<String> missedGroups, long durationMs, String sent, String answer) {}
+    record ScenarioResult(String id, boolean passed, List<String> missedGroups, List<String> rejectedTerms, long durationMs, String sent, String answer) {}
 
     @Test
     @EnabledIfSystemProperty(named = "eval", matches = "true")
@@ -76,12 +75,12 @@ class EvalHarness {
         // Same wiring as the app, so temperature, token limit and paths are the real ones.
         new ApplicationContextRunner()
             .withInitializer(new ConfigDataApplicationContextInitializer())
-            .withConfiguration(AutoConfigurations.of(ChatClientAutoConfiguration.class,
-                OllamaChatAutoConfiguration.class, OpenAiChatAutoConfiguration.class, AnthropicChatAutoConfiguration.class))
-            .withUserConfiguration(AiConfig.class, AiProviderConfig.class)
+            .withConfiguration(AutoConfigurations.of(SpringAiRetryAutoConfiguration.class))
+            .withUserConfiguration(AiModelFactory.class)
             .run(context -> {
                 if (context.getStartupFailure() != null) throw context.getStartupFailure();
-                runEval(context.getBean(ChatClient.class), context.getBean(AiProvider.class));
+                AiProvider provider = AiProvider.from(context.getEnvironment());
+                runEval(context.getBean(AiModelFactory.class).create(provider), provider);
             });
     }
 
@@ -117,10 +116,11 @@ class EvalHarness {
             }
 
             List<String> missed = missedGroups(s.expect(), answer);
-            boolean passed = missed.isEmpty();
-            results.add(new ScenarioResult(s.id(), passed, missed, durationMs, sent, answer));
+            List<String> rejected = s.reject() == null ? List.of() : termsIn(s.reject(), answer);
+            boolean passed = missed.isEmpty() && rejected.isEmpty();
+            results.add(new ScenarioResult(s.id(), passed, missed, rejected, durationMs, sent, answer));
             System.out.printf("%-42s %s  (%.1fs)%s%n", s.id(), passed ? "PASS" : "FAIL", durationMs / 1000.0,
-                passed ? "" : "  missed: " + missed);
+                (missed.isEmpty() ? "" : "  missed: " + missed) + (rejected.isEmpty() ? "" : "  wrongly says: " + rejected));
         }
 
         double score = score(results);
@@ -136,11 +136,15 @@ class EvalHarness {
     }
 
     private static List<String> missedGroups(List<String> expect, String answer) {
+        return expect.stream().filter(group -> termsIn(group, answer).isEmpty()).toList();
+    }
+
+    /** Which of the pipe-separated terms the answer contains, ignoring case. */
+    private static List<String> termsIn(String terms, String answer) {
         String lower = answer.toLowerCase(Locale.ROOT);
-        return expect.stream()
-            .filter(group -> Arrays.stream(group.split("\\|"))
-                .map(alt -> alt.trim().toLowerCase(Locale.ROOT))
-                .noneMatch(lower::contains))
+        return Arrays.stream(terms.split("\\|"))
+            .map(term -> term.trim().toLowerCase(Locale.ROOT))
+            .filter(lower::contains)
             .toList();
     }
 

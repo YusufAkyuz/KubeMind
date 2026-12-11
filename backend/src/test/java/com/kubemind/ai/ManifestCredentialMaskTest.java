@@ -53,6 +53,13 @@ class ManifestCredentialMaskTest {
     }
 
     @Test
+    void aManifestValueIsHiddenEvenWhenItIsAWordLogsMayKeep() {
+        // Outside data:/stringData: and env, so only the line check can catch it.
+        assertThat(ManifestCredentialMask.redactForReading("kind: Database\nspec:\n  password: expired\n"))
+            .isEqualTo("kind: Database\nspec:\n  password: " + Redactor.MASK + "\n");
+    }
+
+    @Test
     void referencesToSecretsAreNotCredentials() {
         String yaml = ManifestCredentialMask.mask(DEPLOYMENT).yaml();
 

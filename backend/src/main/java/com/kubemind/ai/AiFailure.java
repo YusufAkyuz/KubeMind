@@ -55,7 +55,8 @@ record AiFailure(HttpStatus status, String message) {
             return new AiFailure(HttpStatus.SERVICE_UNAVAILABLE, "The AI service is unavailable. Is Ollama running?");
         }
         if (unreachable) {
-            return new AiFailure(HttpStatus.SERVICE_UNAVAILABLE, "Can't reach " + provider.label() + " at "
+            return new AiFailure(HttpStatus.SERVICE_UNAVAILABLE, "Can't reach "
+                + (provider.label().equals(provider.host()) ? "" : provider.label() + " at ")
                 + provider.host() + ". Check that KubeMind is allowed to connect out to it.");
         }
         return new AiFailure(HttpStatus.BAD_GATEWAY,
@@ -68,11 +69,11 @@ record AiFailure(HttpStatus status, String message) {
             return new AiFailure(HttpStatus.SERVICE_UNAVAILABLE, ollama
                 ? "Ollama doesn't have the model " + provider.model() + ". Run: ollama pull " + provider.model()
                 : name + " doesn't know the model " + provider.model()
-                    + ", or this key can't use it. Check KUBEMIND_AI_MODEL and KUBEMIND_AI_BASE_URL.");
+                    + ", or this key can't use it. Check the model and address in the AI settings.");
         }
         if (code == 401 || code == 403) {
             return new AiFailure(HttpStatus.SERVICE_UNAVAILABLE,
-                name + " refused the API key. Check KUBEMIND_AI_API_KEY and what it is allowed to use.");
+                name + " refused the API key. Check the key in the AI settings, and what it is allowed to use.");
         }
         if (code == 402 || code == 429) {
             return new AiFailure(HttpStatus.SERVICE_UNAVAILABLE,

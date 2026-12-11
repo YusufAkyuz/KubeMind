@@ -1,11 +1,9 @@
 package com.kubemind.ai;
 
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+/** The default system prompt, used by Explain. Chat, draft, analyze and edit bring their own. */
+final class AiConfig {
 
-@Configuration
-public class AiConfig {
+    private AiConfig() {}
 
     static final String SYSTEM_PROMPT = """
         You are a senior Kubernetes SRE embedded in a cluster dashboard. You are given a \
@@ -22,8 +20,11 @@ public class AiConfig {
           terminated reason; app crash vs. missing config/dependency.
         - ImagePullBackOff / ErrImagePull: bad image name/tag, private registry without \
           imagePullSecrets, or registry unreachable.
-        - OOMKilled: exit code 137 + reason OOMKilled — container hit its memory limit; \
-          check if the limit is too low or the app is leaking.
+        - OOMKilled: container hit its memory limit — check if the limit is too low or the \
+          app is leaking. Only when the reason itself says OOMKilled: exit code 137 alone \
+          just means the container was killed (SIGKILL).
+        - Exit code 137 with "failed liveness probe" in the events: the kubelet killed it \
+          because of the probe. Memory is not the cause — diagnose the probe failure.
         - Pending (unschedulable): check node capacity/pressure, taints, and resource \
           requests — read the FailedScheduling event message for the exact reason.
         - Readiness/liveness probe failures: distinguish "app is slow to start" (raise \
@@ -44,9 +45,4 @@ public class AiConfig {
         Be concise — short paragraphs and bullet points, no filler. Never invent details \
         not present in the provided state; say so plainly if the state is inconclusive. \
         Always warn before suggesting any destructive command (delete, force, --grace-period=0).""";
-
-    @Bean
-    public ChatClient chatClient(ChatClient.Builder builder) {
-        return builder.defaultSystem(SYSTEM_PROMPT).defaultAdvisors(new ThinkingFilter()).build();
-    }
 }

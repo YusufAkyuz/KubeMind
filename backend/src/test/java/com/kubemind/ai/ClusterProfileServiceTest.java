@@ -38,12 +38,7 @@ class ClusterProfileServiceTest {
     private AuditLogRepository auditLogRepository;
     private ChatClient chatClient;
     private ClusterProfileService service;
-    private java.util.function.BiFunction<AiProvider, String, ClusterProfileService> newService;
-
-    private static final AiProvider LOCAL =
-        new AiProvider(AiProvider.Kind.OLLAMA, "m", "http://localhost:11434", "");
-    private static final AiProvider HOSTED =
-        new AiProvider(AiProvider.Kind.ANTHROPIC, "m", "https://api.anthropic.com", "k");
+    private java.util.function.Function<Boolean, ClusterProfileService> newService;
 
     // In-memory stand-in for the (cluster_id, section) upsert the real JPA repository does —
     // this test cares about ClusterProfileService's aggregation/merge/hash logic, not JPA itself.
@@ -76,9 +71,15 @@ class ClusterProfileServiceTest {
         when(chatClient.prompt().user(anyString()).call().content()).thenReturn("coredns keeps crashing under memory pressure.");
         org.mockito.Mockito.clearInvocations(chatClient); // stubbing above itself invokes prompt() once
 
-        newService = (provider, setting) -> new ClusterProfileService(clientFactory, clusterRepository,
-            auditLogRepository, aiDiagnosisRepository, profileRepository, chatClient, new ObjectMapper(), provider, setting);
-        service = newService.apply(LOCAL, "");
+        newService = backgroundSummaries -> {
+            AiModels models = mock(AiModels.class);
+            when(models.backgroundSummaries()).thenReturn(backgroundSummaries);
+            when(models.current()).thenReturn(new AiModels.Active(
+                new AiProvider(AiProvider.Kind.OLLAMA, "m", "http://localhost:11434", ""), chatClient));
+            return new ClusterProfileService(clientFactory, clusterRepository, auditLogRepository,
+                aiDiagnosisRepository, profileRepository, models, new ObjectMapper());
+        };
+        service = newService.apply(true);
 
         client.nodes().resource(new NodeBuilder()
             .withNewMetadata().withName("node-1").endMetadata()
@@ -135,10 +136,10 @@ class ClusterProfileServiceTest {
     }
 
     @Test
-    void nothingIsSentToAHostedModelUnasked() {
+    void nothingIsSentUnaskedWhileSummariesAreOff() {
         createWarning();
 
-        newService.apply(HOSTED, "").refreshCluster(0L);
+        newService.apply(false).refreshCluster(0L);
 
         verify(chatClient, org.mockito.Mockito.never()).prompt();
         // The patterns are counted, not written by a model, so they are still there.
@@ -148,18 +149,12 @@ class ClusterProfileServiceTest {
     @Test
     void turningSummariesOnTakesEffectWithoutANewPattern() {
         createWarning();
-        newService.apply(HOSTED, "").refreshCluster(0L);
+        newService.apply(false).refreshCluster(0L);
 
-        newService.apply(HOSTED, "true").refreshCluster(0L);
+        newService.apply(true).refreshCluster(0L);
 
         verify(chatClient).prompt();
         assertThat(service.buildBriefing(0L)).contains("coredns keeps crashing");
-    }
-
-    @Test
-    void aTypoInTheSettingIsNotReadAsOnOrOff() {
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newService.apply(HOSTED, "flase"))
-            .hasMessageContaining("KUBEMIND_AI_BACKGROUND_SUMMARIES");
     }
 
     @Test

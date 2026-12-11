@@ -104,6 +104,12 @@ abstract class AbstractEphemeralExecHandler extends TextWebSocketHandler {
                 .exec(p.command());
 
             sessions.put(session.getId(), new Session(watch, p.cleanup()));
+            if (!session.isOpen()) {
+                // Closed while the pod was starting: afterConnectionClosed has been and
+                // gone with nothing to clean up, so what was provisioned would stay.
+                afterConnectionClosed(session, CloseStatus.NORMAL);
+                return;
+            }
             Thread.ofVirtual().name("exec-out/" + p.podName()).start(() -> pumpOutput(session, watch));
         } catch (Exception e) {
             log.error("Ephemeral exec failed after provisioning", e);

@@ -12,6 +12,8 @@ import { LogsPage } from './pages/LogsPage'
 import { AuditPage } from './pages/AuditPage'
 import { ClustersPage } from './pages/ClustersPage'
 import { UsersPage } from './pages/UsersPage'
+import { AccountPage } from './pages/AccountPage'
+import { AiSettingsPage } from './pages/AiSettingsPage'
 import { ConfigMapsPage } from './pages/ConfigMapsPage'
 import { SecretsPage } from './pages/SecretsPage'
 import { StatefulSetsPage } from './pages/StatefulSetsPage'
@@ -99,8 +101,11 @@ export default function App() {
         <Route path="/clusters/:clusterId/namespaces/:ns/helm/charts" element={<ProtectedRoute><HelmChartsPage /></ProtectedRoute>} />
 
         {/* Admin */}
+        <Route path="/settings" element={<Navigate to="/settings/clusters" replace />} />
         <Route path="/settings/clusters" element={<ProtectedRoute><ClustersPage /></ProtectedRoute>} />
         <Route path="/settings/users" element={<ProtectedRoute><UsersPage /></ProtectedRoute>} />
+        <Route path="/settings/ai" element={<ProtectedRoute><AiSettingsPage /></ProtectedRoute>} />
+        <Route path="/settings/account" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
         <Route path="/audit" element={<ProtectedRoute><AuditPage /></ProtectedRoute>} />
         <Route path="/clusters/:clusterId/runbooks" element={<ProtectedRoute><RunbooksPage /></ProtectedRoute>} />
       </Routes>

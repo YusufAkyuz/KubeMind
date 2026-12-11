@@ -231,16 +231,20 @@ Found a vulnerability? Please follow [SECURITY.md](./SECURITY.md) — don't open
   and applies. Every AI surface renders an "AI-generated — verify before acting" disclaimer.
 - **Diagnoses are cached** by a resource state hash, so the model is only re-queried when the
   resource actually changed.
-- **Local by default, hosted if you choose.** Ships pointed at Ollama. To use a hosted model:
+- **Local by default, hosted if you choose.** Ships pointed at Ollama. To use a hosted model,
+  an ADMIN picks the provider and enters its key under **Settings → AI**; it applies from the next
+  request, and the key is stored encrypted (this needs `KUBEMIND_ENCRYPTION_KEY`). To fix the
+  choice from outside instead, set it in the environment, which makes that page read-only:
 
   ```bash
-  KUBEMIND_AI_PROVIDER=anthropic     # ollama (default) | openai | anthropic
+  KUBEMIND_AI_PROVIDER=anthropic     # ollama | openai | anthropic
   KUBEMIND_AI_API_KEY=...
   KUBEMIND_AI_MODEL=...              # required; no default, since it decides your bill
   KUBEMIND_AI_BASE_URL=...           # only for OpenAI-compatible servers (vLLM, OpenRouter, …)
   ```
 
-  In Helm these are the `ai.*` values. Resource specs, events and logs then go to that
+  In Helm these are the `ai.*` values. `KUBEMIND_AI_PROVIDER=ollama` guarantees that nobody can
+  switch to a hosted model from the UI. Resource specs, events and logs then go to that
   provider with recognised credentials removed, and the UI says so before anyone sends a
   request. What is and isn't removed is spelled out in
   [SECURITY.md](./SECURITY.md#hosted-ai-models).

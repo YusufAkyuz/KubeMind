@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import axios from 'axios'
 import { api } from '../api/client'
+import { onSessionCheck } from './sessionCheck'
 
 interface MeResponse {
   username: string
@@ -36,6 +38,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .finally(() => setLoading(false))
   }, [])
+
+  // Signed out by the server: forget the user, and ProtectedRoute shows the login page.
+  useEffect(() => onSessionCheck(() => {
+    api.get('/auth/me').catch((e: unknown) => {
+      if (axios.isAxiosError(e) && e.response?.status === 401) {
+        setUsername(null)
+        setRole(null)
+      }
+    })
+  }), [])
 
   const login = async (user: string, password: string) => {
     const res = await api.post<MeResponse>('/auth/login', {

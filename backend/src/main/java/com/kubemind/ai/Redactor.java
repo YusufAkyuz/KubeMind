@@ -29,6 +29,17 @@ public final class Redactor {
     private static final String NAME_CHAR = "[A-Za-z0-9_.-]";
 
     /**
+     * {@code invalid token: expired} — a sentence about a credential, not one, and
+     * often the whole diagnosis. Kept narrow: only these words, only after
+     * ": " (an "=" is always an assignment), and only as the complete word, so
+     * {@code password: expired-2024} is still masked. What slips through is a
+     * credential that is literally one of these words.
+     */
+    private static final String NOT_A_STATUS_WORD =
+        "(?!(?<=:[ \\t])(?:expired|invalid|missing|required|revoked|rejected|denied|unauthorized|forbidden|malformed"
+        + "|not (?:found|valid|set|provided|allowed))[.,;)]?(?:\\s|$))";
+
+    /**
      * A credential assigned in free text (logs, messages): the name and
      * separator are kept as written, only the value is masked.
      *
@@ -56,6 +67,7 @@ public final class Redactor {
         // from every one of its characters.
         + "|(?<!" + NAME_CHAR + ")" + NAME_CHAR + "*" + CREDENTIAL_WORD + "\\s*[:=]\\s*"
         + ")"
+        + NOT_A_STATUS_WORD
         // Possessive (*+) on purpose: java.util.regex recurses once per turn of an
         // ordinary (a|b)* group, so a long quoted value — a blob under "secret" —
         // overflowed the stack instead of being masked.
@@ -97,7 +109,6 @@ public final class Redactor {
         return isSensitiveName(name) ? MASK : redactText(value);
     }
 
-    /** Scrubs credential-looking content out of free text (log lines, messages). */
     /**
      * Only the value goes. Keeping its quotes keeps JSON parseable, and makes a
      * second pass over already-redacted text a no-op: without them the next
@@ -112,6 +123,7 @@ public final class Redactor {
         return Matcher.quoteReplacement(m.group("key") + quote + MASK + quote);
     }
 
+    /** Scrubs credential-looking content out of free text (log lines, messages). */
     public static String redactText(String text) {
         if (text == null || text.isBlank()) return text;
         String out = text;

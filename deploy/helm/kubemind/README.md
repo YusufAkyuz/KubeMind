@@ -51,7 +51,8 @@ helm install kubemind kubemind/kubemind \
   --set postgresql.password=<password>
 ```
 
-The first login uses `admin` / the password you set above. `auth.encryptionKey`
+The first login uses `admin` / the password you set above. That account's password always
+comes from `auth.adminPassword`: change it there, not in the UI. `auth.encryptionKey`
 is only required if you plan to register remote clusters (the built-in local
 cluster works without it).
 
@@ -85,7 +86,7 @@ sections:
 | `auth.adminPassword` | Required. Seeds the first admin login on startup. |
 | `auth.encryptionKey` | Encrypts stored kubeconfigs for registered remote clusters. |
 | `postgresql.enabled` | `true` deploys a bundled pgvector-enabled Postgres; `false` requires `postgresql.external`. |
-| `ai.provider` | `ollama` (default), `openai` (or anything OpenAI-compatible), or `anthropic`. |
+| `ai.provider` | `""` (default): starts on Ollama, and an ADMIN can switch under **Settings → AI** in the UI. `ollama`, `openai` (or anything OpenAI-compatible) or `anthropic`: fixed here, and that page is read-only. |
 | `ai.model`, `ai.apiKey` | Required for a hosted provider. With `auth.existingSecret`, store the key there as `ai-api-key`. |
 | `ai.baseUrl` | OpenAI-compatible server or proxy, e.g. `https://openrouter.ai/api/v1`. |
 | `ai.backgroundSummaries` | Unprompted incident summaries. Unset: off when the model is outside your network. |

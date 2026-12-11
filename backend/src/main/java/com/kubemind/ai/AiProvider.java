@@ -5,13 +5,13 @@ import org.springframework.core.env.Environment;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Which model answers, and where: resolved once from {@code kubemind.ai.*} and
- * checked at startup, so a missing key is a clear message on boot rather than a
- * 401 on somebody's first click.
+ * A model and where it lives. Comes from {@code kubemind.ai.*} or from what an
+ * admin saved in the UI; {@link AiModels} knows which one applies.
  *
  * <p>Only <em>chat</em> is selectable. Embeddings always come from Ollama: the
  * pgvector column is sized for that model, and Anthropic has no embeddings API.
@@ -39,6 +39,20 @@ public record AiProvider(Kind kind, String model, String baseUrl, String apiKey)
             this.label = label;
             this.defaultBaseUrl = defaultBaseUrl;
         }
+
+        /** Blank for Ollama, whose address always comes from configuration. */
+        String defaultBaseUrl() {
+            return defaultBaseUrl;
+        }
+
+        static Optional<Kind> named(String name) {
+            return Arrays.stream(values()).filter(k -> k.name().equalsIgnoreCase(name)).findFirst();
+        }
+    }
+
+    /** Whether the environment picks the provider, rather than leaving it to the AI settings. */
+    static boolean isSet(Environment env) {
+        return !read(env, "kubemind.ai.provider").isEmpty();
     }
 
     /** @throws IllegalStateException naming the variable to fix; never quotes the key */
@@ -51,16 +65,16 @@ public record AiProvider(Kind kind, String model, String baseUrl, String apiKey)
 
         String configuredUrl = read(env, "kubemind.ai.base-url");
         String baseUrl = stripTrailingSlashes(configuredUrl.isEmpty() ? kind.defaultBaseUrl : configuredUrl);
-        requireHttpUrl(baseUrl);
+        if (!isPlainHttpUrl(baseUrl)) {
+            // Not echoed back: a URL with credentials in it is one way to get here.
+            throw new IllegalStateException("KUBEMIND_AI_BASE_URL must be a plain http(s) URL without credentials, "
+                + "for example https://openrouter.ai/api/v1.");
+        }
 
         String apiKey = read(env, "kubemind.ai.api-key");
-        if (apiKey.isEmpty()) {
-            // A self-hosted OpenAI-compatible server commonly has no auth at all;
-            // the hosted APIs always do.
-            if (kind != Kind.OPENAI || configuredUrl.isEmpty()) {
-                throw new IllegalStateException("KUBEMIND_AI_PROVIDER=" + kind.name().toLowerCase(Locale.ROOT)
-                    + " needs an API key: set KUBEMIND_AI_API_KEY.");
-            }
+        if (apiKey.isEmpty() && needsKey(kind, baseUrl)) {
+            throw new IllegalStateException("KUBEMIND_AI_PROVIDER=" + kind.name().toLowerCase(Locale.ROOT)
+                + " needs an API key: set KUBEMIND_AI_API_KEY.");
         }
 
         // No default on purpose: the model decides what each click costs, and
@@ -120,31 +134,33 @@ public record AiProvider(Kind kind, String model, String baseUrl, String apiKey)
 
     private static Kind kind(String value) {
         if (value.isEmpty()) return Kind.OLLAMA;
-        return Arrays.stream(Kind.values())
-            .filter(k -> k.name().equalsIgnoreCase(value))
-            .findFirst()
+        return Kind.named(value)
             .orElseThrow(() -> new IllegalStateException("KUBEMIND_AI_PROVIDER is '" + value + "', but must be one of: "
                 + Arrays.stream(Kind.values()).map(k -> k.name().toLowerCase(Locale.ROOT)).collect(Collectors.joining(", "))
                 + "."));
     }
 
-    private static void requireHttpUrl(String url) {
-        boolean valid;
+    /**
+     * The hosted APIs always need one. A self-hosted OpenAI-compatible server
+     * commonly has no auth at all.
+     */
+    static boolean needsKey(Kind kind, String baseUrl) {
+        return kind == Kind.ANTHROPIC || kind == Kind.OPENAI && baseUrl.equals(kind.defaultBaseUrl);
+    }
+
+    /** No credentials and no query string: either could hold a secret, and the address is shown to people. */
+    static boolean isPlainHttpUrl(String url) {
         try {
             URI uri = URI.create(url);
-            valid = uri.getHost() != null && uri.getUserInfo() == null
+            return uri.getHost() != null && uri.getUserInfo() == null
+                && uri.getRawQuery() == null && uri.getRawFragment() == null
                 && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()));
         } catch (IllegalArgumentException e) {
-            valid = false;
-        }
-        if (!valid) {
-            // Not echoed back: a URL with credentials in it is one way to get here.
-            throw new IllegalStateException("KUBEMIND_AI_BASE_URL must be a plain http(s) URL without credentials, "
-                + "for example https://openrouter.ai/api/v1.");
+            return false;
         }
     }
 
-    private static String stripTrailingSlashes(String url) {
+    static String stripTrailingSlashes(String url) {
         return url.replaceAll("/+$", "");
     }
 

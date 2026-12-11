@@ -15,10 +15,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/ai/info")
 public class AiInfoController {
 
-    private final AiProvider provider;
+    private final AiModels models;
 
-    public AiInfoController(AiProvider provider) {
-        this.provider = provider;
+    public AiInfoController(AiModels models) {
+        this.models = models;
     }
 
     /** @param external see {@link AiProvider#external()} */
@@ -26,6 +26,7 @@ public class AiInfoController {
 
     @GetMapping
     public AiInfoDto info() {
+        AiProvider provider = models.describe();
         return new AiInfoDto(provider.label(), provider.model(), provider.host(), provider.external());
     }
 }

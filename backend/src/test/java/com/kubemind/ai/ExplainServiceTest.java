@@ -34,7 +34,7 @@ class ExplainServiceTest {
         ragService = mock(RagService.class);
         chatClient = mock(ChatClient.class, RETURNS_DEEP_STUBS);
         service = new ExplainService(podContextCollector, resourceContextCollector, repository,
-            clusterProfileService, ragService, chatClient, PROVIDER);
+            clusterProfileService, ragService, models(PROVIDER));
         when(repository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> inv.getArgument(0));
         when(clusterProfileService.buildBriefing(org.mockito.ArgumentMatchers.anyLong())).thenReturn("");
         when(ragService.buildReferenceBlock(org.mockito.ArgumentMatchers.anyLong(), anyString())).thenReturn("");
@@ -141,14 +141,20 @@ class ExplainServiceTest {
         when(repository.findFirstByStateHash(anyString())).thenReturn(java.util.Optional.empty());
         when(chatClient.prompt().user(anyString()).call().content()).thenReturn("fresh");
         var result = new ExplainService(podContextCollector, resourceContextCollector, repository,
-            clusterProfileService, ragService, chatClient, hosted).explainPod(0L, "default", "p1");
+            clusterProfileService, ragService, models(hosted)).explainPod(0L, "default", "p1");
 
         assertThat(result.stateHash()).isEqualTo(stateHash(hosted, context));
         assertThat(result.model()).isEqualTo("some-model");
     }
 
+    private AiModels models(AiProvider provider) {
+        AiModels models = mock(AiModels.class);
+        when(models.current()).thenReturn(new AiModels.Active(provider, chatClient));
+        return models;
+    }
+
     private String stateHash(AiProvider provider, String context) {
-        return sha256(provider.cacheScope() + "\n" + context);
+        return sha256(provider.cacheScope() + "\n" + AiConfig.SYSTEM_PROMPT + "\n" + context);
     }
 
     private String sha256(String input) {

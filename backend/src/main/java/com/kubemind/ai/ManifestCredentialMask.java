@@ -257,9 +257,13 @@ final class ManifestCredentialMask {
             }
         }
 
-        /** Asks Redactor about the entry as the one line it would be in a log: {@code key: value}. */
+        /**
+         * Asks Redactor about the entry as one line. Written with "=" because a
+         * manifest entry is always an assignment: after ": " Redactor lets
+         * status words through, as in a log's {@code token: expired}.
+         */
         private static boolean looksSensitive(String ownerKey, ScalarNode scalar) {
-            String line = ownerKey != null ? ownerKey + ": " + scalar.getValue() : scalar.getValue();
+            String line = ownerKey != null ? ownerKey + "=" + scalar.getValue() : scalar.getValue();
             return !Redactor.redactText(line).equals(line);
         }
 

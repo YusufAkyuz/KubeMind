@@ -3,7 +3,6 @@ package com.kubemind.ai;
 import com.kubemind.k8s.ResourceEditService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,23 +24,20 @@ public class ExplainService {
     private final AiDiagnosisRepository repository;
     private final ClusterProfileService clusterProfileService;
     private final RagService ragService;
-    private final ChatClient chatClient;
-    private final AiProvider provider;
+    private final AiModels models;
 
     public ExplainService(PodContextCollector podContextCollector,
                           ResourceContextCollector resourceContextCollector,
                           AiDiagnosisRepository repository,
                           ClusterProfileService clusterProfileService,
                           RagService ragService,
-                          ChatClient chatClient,
-                          AiProvider provider) {
+                          AiModels models) {
         this.podContextCollector = podContextCollector;
         this.resourceContextCollector = resourceContextCollector;
         this.repository = repository;
         this.clusterProfileService = clusterProfileService;
         this.ragService = ragService;
-        this.chatClient = chatClient;
-        this.provider = provider;
+        this.models = models;
     }
 
     public record ExplainResult(String explanation, boolean cached, String model, Instant createdAt, String stateHash) {}
@@ -72,9 +68,11 @@ public class ExplainService {
 
     private ExplainResult explain(long clusterId, String kind, String namespace, String name,
                                   String context, String liveEnrichment) {
-        // Scoped to the model as well as the state: after switching providers, the
-        // old one's answer would otherwise keep coming back as if it were current.
-        String stateHash = sha256(provider.cacheScope() + "\n" + context);
+        AiModels.Active ai = models.current();
+        AiProvider provider = ai.provider();
+        // Scoped to the model and the prompt as well as the state: after changing
+        // either, the old answer would otherwise keep coming back as if it were current.
+        String stateHash = sha256(provider.cacheScope() + "\n" + AiConfig.SYSTEM_PROMPT + "\n" + context);
 
         var cachedDiagnosis = repository.findFirstByStateHash(stateHash);
         if (cachedDiagnosis.isPresent()) {
@@ -97,7 +95,7 @@ public class ExplainService {
 
         String explanation;
         try {
-            explanation = chatClient.prompt().user(promptContext).call().content();
+            explanation = ai.client().prompt().user(promptContext).call().content();
         } catch (Exception e) {
             log.warn("Explain failed: {}", AiFailure.forLog(e));
             AiFailure failure = AiFailure.of(e, provider);

@@ -55,7 +55,8 @@ class AiProviderTest {
 
     @Test
     void refusesAnUnusableBaseUrlWithoutRepeatingIt() {
-        for (String url : new String[] {"openrouter.ai/api/v1", "file:///etc/passwd", "https://user:hunter2@proxy/v1"}) {
+        for (String url : new String[] {"openrouter.ai/api/v1", "file:///etc/passwd", "https://user:hunter2@proxy/v1",
+            "https://proxy/v1?key=hunter2"}) {
             assertThatThrownBy(() -> resolve("provider", "openai", "model", "m", "api-key", KEY, "base-url", url))
                 .hasMessageContaining("KUBEMIND_AI_BASE_URL").hasMessageNotContaining("hunter2");
         }
@@ -81,7 +82,10 @@ class AiProviderTest {
 
     @Test
     void infoForTheUiCarriesNoKey() throws Exception {
-        var info = new AiInfoController(resolve("provider", "anthropic", "model", "m", "api-key", KEY)).info();
+        var models = org.mockito.Mockito.mock(AiModels.class);
+        org.mockito.Mockito.when(models.describe())
+            .thenReturn(resolve("provider", "anthropic", "model", "m", "api-key", KEY));
+        var info = new AiInfoController(models).info();
 
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(info)).isEqualTo(
             "{\"provider\":\"Anthropic\",\"model\":\"m\",\"host\":\"api.anthropic.com\",\"external\":true}");

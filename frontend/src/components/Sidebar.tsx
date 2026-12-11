@@ -8,6 +8,7 @@ import { useTerminalPermission } from '../hooks/useClusterPermissions'
 import type { ComponentType } from 'react'
 import {
   IconServer,
+  IconSettings,
   IconFolder,
   IconCube,
   IconClipboard,
@@ -20,7 +21,7 @@ import {
   IconLayers,
   IconShield,
   IconHelm,
-  Logo, IconUsers, IconSun, IconMoon } from './Icons'
+  Logo, IconSun, IconMoon } from './Icons'
 import { useTerminalPanel } from '../terminal/TerminalPanelContext'
 import { useTheme } from '../theme/useTheme'
 import type { Cluster, Namespace, Pod, PendingCluster } from '../types/k8s'
@@ -355,8 +356,9 @@ export function Sidebar({ onClose }: Props) {
         })}
 
         <div className="my-2 border-t border-neutral-800" />
-        <NavLink to="/settings/clusters" className={linkClass} onClick={onClose}>
-          <IconServer className="w-4 h-4 shrink-0" /> Clusters
+        {/* "/settings" rather than its first tab, so the entry stays lit on all of them. */}
+        <NavLink to="/settings" className={linkClass} onClick={onClose}>
+          <IconSettings className="w-4 h-4 shrink-0" /> Settings
           {isAdmin && pendingClusterCount > 0 && (
             <span
               className="ml-auto inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[10px]
@@ -370,9 +372,6 @@ export function Sidebar({ onClose }: Props) {
 
         {isAdmin && (
           <>
-            <NavLink to="/settings/users" className={linkClass} onClick={onClose}>
-              <IconUsers className="w-4 h-4 shrink-0" /> Users
-            </NavLink>
             <NavLink to="/audit" className={linkClass} onClick={onClose}>
               <IconClipboard className="w-4 h-4 shrink-0" /> Audit log
             </NavLink>
@@ -401,8 +400,9 @@ export function Sidebar({ onClose }: Props) {
 
       {/* User footer */}
       <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-t border-neutral-800">
-        <div>
-          <p className="text-sm font-medium text-neutral-200 truncate">{username}</p>
+        <div className="min-w-0">
+          <Link to="/settings/account" onClick={onClose} title="My account"
+            className="block text-sm font-medium text-neutral-200 truncate hover:underline">{username}</Link>
           <button onClick={() => { logout(); onClose?.() }}
             className="mt-0.5 text-xs text-neutral-500 hover:text-neutral-300 transition-colors">
             Sign out

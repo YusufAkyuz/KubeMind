@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -24,11 +25,14 @@ public class AuthController {
 
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
+    private final UserRepository userRepository;
 
     public AuthController(AuthenticationManager authenticationManager,
-                         SecurityContextRepository securityContextRepository) {
+                         SecurityContextRepository securityContextRepository,
+                         UserRepository userRepository) {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
+        this.userRepository = userRepository;
     }
 
     @PostMapping("/login")
@@ -37,6 +41,15 @@ public class AuthController {
                                                      HttpServletResponse httpResponse) {
         Authentication authentication = authenticationManager.authenticate(
             new UsernamePasswordAuthenticationToken(request.username(), request.password()));
+        User user = userRepository.findByUsername(authentication.getName())
+            .orElseThrow(() -> new BadCredentialsException("The account was deleted while signing in"));
+
+        // A new id for the session, if the browser came with one: somebody else may
+        // have planted it, and would otherwise be signed in along with this user.
+        if (httpRequest.getSession(false) != null) {
+            httpRequest.changeSessionId();
+        }
+        AccountSessions.bind(httpRequest.getSession(), user.getPasswordHash());
 
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);

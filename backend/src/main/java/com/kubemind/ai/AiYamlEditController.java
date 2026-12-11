@@ -5,7 +5,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -58,12 +57,10 @@ public class AiYamlEditController {
           YAML unchanged, followed by a single trailing YAML comment line starting with
           "# " explaining why.""";
 
-    private final ChatClient chatClient;
-    private final AiProvider provider;
+    private final AiModels models;
 
-    public AiYamlEditController(ChatClient chatClient, AiProvider provider) {
-        this.chatClient = chatClient;
-        this.provider = provider;
+    public AiYamlEditController(AiModels models) {
+        this.models = models;
     }
 
     public record EditRequest(
@@ -82,6 +79,7 @@ public class AiYamlEditController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
 
+        AiModels.Active ai = models.current(); // before the stream opens, so a failure is a proper error
         String userMessage = "CURRENT YAML:\n" + masked.yaml() + "\n\nINSTRUCTION: " + request.instruction();
         return out -> {
             // Tokens are held back until their line is complete: a placeholder
@@ -90,7 +88,7 @@ public class AiYamlEditController {
             StringBuilder pending = new StringBuilder();
             Exception failure = null;
             try {
-                chatClient.prompt()
+                ai.client().prompt()
                     .system(EDIT_SYSTEM)
                     .user(userMessage)
                     .stream()
@@ -116,7 +114,7 @@ public class AiYamlEditController {
             }
             if (failure != null) {
                 log.warn("AI edit stream failed: {}", AiFailure.forLog(failure));
-                AiStreaming.writeFallbackSafely(out, failure, provider);
+                AiStreaming.writeFallbackSafely(out, failure, ai.provider());
             }
         };
     }

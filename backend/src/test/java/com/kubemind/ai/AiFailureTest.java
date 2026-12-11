@@ -16,7 +16,7 @@ class AiFailureTest {
     @Test
     void tellsTheCommonFailuresApart() {
         assertThat(message(new NonTransientAiException("HTTP 429 - slow down"))).contains("rate limit");
-        assertThat(message(new NonTransientAiException("HTTP 404 - nope"))).contains("some-model").contains("KUBEMIND_AI_MODEL");
+        assertThat(message(new NonTransientAiException("HTTP 404 - nope"))).contains("some-model").contains("AI settings");
         assertThat(message(new TransientAiException("HTTP 529 - overloaded"))).contains("having problems").contains("529");
         assertThat(message(new RuntimeException("wrapped", new InterruptedException()))).contains("took too long");
     }

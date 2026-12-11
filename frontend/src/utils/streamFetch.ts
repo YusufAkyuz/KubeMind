@@ -1,3 +1,5 @@
+import { requestSessionCheck } from '../auth/sessionCheck'
+
 /** Reads Spring's readable CSRF cookie so streaming fetch() calls pass CSRF checks. */
 function csrfToken(): string {
   const match = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))
@@ -59,6 +61,7 @@ export async function streamText(
     signal,
   })
   if (!res.ok || !res.body) {
+    if (res.status === 401) requestSessionCheck()
     throw new StreamHttpError(res.status, await failureMessage(res))
   }
   onResponse?.(res)

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiErrorMessage } from '../api/client'
-import { Layout } from '../components/Layout'
+import { SettingsLayout } from '../components/SettingsLayout'
 import { PageHeader } from '../components/PageHeader'
 import { Table, Tr, Td } from '../components/Table'
 import { ErrorBanner } from '../components/ErrorBanner'
@@ -182,7 +182,7 @@ export function ClustersPage() {
   }
 
   return (
-    <Layout>
+    <SettingsLayout>
       <PageHeader
         title="Clusters"
         subtitle={
@@ -357,6 +357,6 @@ export function ClustersPage() {
         onConfirm={deleteCluster}
         onClose={() => setDeleting(null)}
       />
-    </Layout>
+    </SettingsLayout>
   )
 }

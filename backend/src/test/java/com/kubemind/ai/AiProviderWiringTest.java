@@ -19,9 +19,11 @@ import org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfigura
 import org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingAutoConfiguration;
 import org.springframework.ai.model.openai.autoconfigure.OpenAiImageAutoConfiguration;
 import org.springframework.ai.model.openai.autoconfigure.OpenAiModerationAutoConfiguration;
+import org.springframework.ai.retry.autoconfigure.SpringAiRetryAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.ApplicationContext;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -53,13 +55,13 @@ class AiProviderWiringTest {
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
         .withInitializer(new ConfigDataApplicationContextInitializer())
         .withConfiguration(AutoConfigurations.of(
-            ChatClientAutoConfiguration.class,
+            ChatClientAutoConfiguration.class, SpringAiRetryAutoConfiguration.class,
             OllamaChatAutoConfiguration.class, OllamaEmbeddingAutoConfiguration.class,
             OpenAiChatAutoConfiguration.class, OpenAiEmbeddingAutoConfiguration.class,
             OpenAiImageAutoConfiguration.class, OpenAiModerationAutoConfiguration.class,
             OpenAiAudioSpeechAutoConfiguration.class, OpenAiAudioTranscriptionAutoConfiguration.class,
             AnthropicChatAutoConfiguration.class))
-        .withUserConfiguration(AiConfig.class, AiProviderConfig.class);
+        .withUserConfiguration(AiModelFactory.class);
 
     @BeforeEach
     void startServer() throws Exception {
@@ -98,31 +100,28 @@ class AiProviderWiringTest {
         return "data: " + json + "\n\n";
     }
 
+    /** Chat is ours to build; a starter adding its own model would need a key the environment may not have. */
     @Test
-    void eachProviderBringsExactlyOneChatModelAndEmbeddingsStayLocal() {
-        runner.withPropertyValues("kubemind.ai.provider=ollama").run(context -> {
-            assertThat(context).hasNotFailed().hasSingleBean(ChatModel.class).hasSingleBean(EmbeddingModel.class);
-            assertThat(context.getBean(ChatModel.class).getClass().getSimpleName()).isEqualTo("OllamaChatModel");
-        });
-        for (String provider : List.of("openai", "anthropic")) {
+    void noStarterBringsAChatModelAndEmbeddingsStayLocal() {
+        for (String provider : List.of("", "ollama", "openai", "anthropic")) {
             with(provider, "").run(context -> {
-                assertThat(context).hasNotFailed().hasSingleBean(ChatModel.class).hasSingleBean(EmbeddingModel.class);
-                assertThat(context.getBean(ChatModel.class).getClass().getSimpleName()).isEqualToIgnoringCase(provider + "ChatModel");
+                assertThat(context).hasNotFailed().doesNotHaveBean(ChatModel.class).hasSingleBean(EmbeddingModel.class);
                 assertThat(context.getBean(EmbeddingModel.class).getClass().getSimpleName()).isEqualTo("OllamaEmbeddingModel");
             });
         }
     }
 
     @Test
-    void aMissingKeyStopsTheAppWithTheVariableToSet() {
-        runner.withPropertyValues("kubemind.ai.provider=anthropic", "kubemind.ai.model=m", "kubemind.ai.api-key=")
-            .run(context -> assertThat(context).getFailure().hasMessageContaining("KUBEMIND_AI_API_KEY"));
-    }
+    void ollamaGetsItsModelAndTemperature() {
+        contentType = "application/x-ndjson";
+        response = "{\"model\":\"m\",\"message\":{\"role\":\"assistant\",\"content\":\"" + ANSWER + "\"},\"done\":true}\n";
 
-    @Test
-    void anUnknownProviderIsNamedRatherThanReportedAsAMissingBean() {
-        runner.withPropertyValues("kubemind.ai.provider=gemini")
-            .run(context -> assertThat(context).getFailure().hasMessageContaining("must be one of"));
+        runner.withPropertyValues("spring.ai.ollama.base-url=http://127.0.0.1:" + server.getAddress().getPort(),
+            "spring.ai.ollama.chat.options.model=local-model").run(context -> {
+                assertThat(stream(client(context))).isEqualTo(ANSWER);
+                assertThat(received.get().body().get("model").asText()).isEqualTo("local-model");
+                assertThat(received.get().body().get("options").get("temperature").asDouble()).isEqualTo(0.2);
+            });
     }
 
     @Test
@@ -134,13 +133,13 @@ class AiProviderWiringTest {
              "usage":{"input_tokens":1,"output_tokens":1}}""".formatted(ANSWER);
 
         with("anthropic", "/v1").run(context -> {
-            String answer = context.getBean(ChatClient.class).prompt().user("why?").call().content();
+            String answer = client(context).prompt().user("why?").call().content();
 
             assertThat(answer).isEqualTo(ANSWER);
             assertThat(received.get().path()).isEqualTo("/v1/messages");
             assertThat(received.get().apiKey()).isEqualTo(KEY);
             assertThat(received.get().body().get("model").asText()).isEqualTo("some-model");
-            assertThat(received.get().body().get("max_tokens").asInt()).isEqualTo(AiProviderConfig.ANTHROPIC_MAX_TOKENS);
+            assertThat(received.get().body().get("max_tokens").asInt()).isEqualTo(AiModelFactory.ANTHROPIC_MAX_TOKENS);
             assertThat(received.get().body().hasNonNull("temperature")).isFalse();
         });
     }
@@ -161,7 +160,7 @@ class AiProviderWiringTest {
             event("{\"type\":\"message_stop\"}"));
 
         with("anthropic", "").run(context ->
-            assertThat(stream(context.getBean(ChatClient.class))).isEqualTo(ANSWER));
+            assertThat(stream(client(context))).isEqualTo(ANSWER));
     }
 
     @Test
@@ -172,7 +171,7 @@ class AiProviderWiringTest {
             event("[DONE]"));
 
         with("openai", "").run(context -> {
-            assertThat(stream(context.getBean(ChatClient.class))).isEqualTo(ANSWER);
+            assertThat(stream(client(context))).isEqualTo(ANSWER);
             assertThat(received.get().path()).isEqualTo("/v1/chat/completions");
             assertThat(received.get().authorization()).isEqualTo("Bearer " + KEY);
             assertThat(received.get().body().get("model").asText()).isEqualTo("some-model");
@@ -186,7 +185,7 @@ class AiProviderWiringTest {
             event("[DONE]"));
 
         with("openai", "/api/v1").run(context -> {
-            stream(context.getBean(ChatClient.class));
+            stream(client(context));
             assertThat(received.get().path()).isEqualTo("/api/v1/chat/completions");
         });
     }
@@ -199,13 +198,13 @@ class AiProviderWiringTest {
 
         for (String provider : List.of("openai", "anthropic")) {
             with(provider, "").run(context -> {
-                ChatClient client = context.getBean(ChatClient.class);
-                AiProvider configured = context.getBean(AiProvider.class);
+                ChatClient client = client(context);
+                AiProvider configured = AiProvider.from(context.getEnvironment());
                 for (Throwable thrown : List.of(
                     catchThrowable(() -> client.prompt().user("why?").call().content()),
                     catchThrowable(() -> stream(client)))) {
                     AiFailure failure = AiFailure.of(thrown, configured);
-                    assertThat(failure.message()).contains("KUBEMIND_AI_API_KEY").doesNotContain("sk-te");
+                    assertThat(failure.message()).contains("refused the API key").doesNotContain("sk-te");
                     // A 401 from here would log the user out of KubeMind.
                     assertThat(failure.status().value()).isEqualTo(503);
                 }
@@ -217,10 +216,14 @@ class AiProviderWiringTest {
     void anUnreachableProviderIsNotBlamedOnOllama() {
         server.stop(0);
         with("openai", "").run(context -> {
-            Throwable thrown = catchThrowable(() -> stream(context.getBean(ChatClient.class)));
-            assertThat(AiFailure.of(thrown, context.getBean(AiProvider.class)).message())
+            Throwable thrown = catchThrowable(() -> stream(client(context)));
+            assertThat(AiFailure.of(thrown, AiProvider.from(context.getEnvironment())).message())
                 .contains("Can't reach 127.0.0.1").doesNotContain("Ollama");
         });
+    }
+
+    private static ChatClient client(ApplicationContext context) {
+        return context.getBean(AiModelFactory.class).create(AiProvider.from(context.getEnvironment()));
     }
 
     private static String stream(ChatClient client) {
