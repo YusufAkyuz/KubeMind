@@ -109,7 +109,8 @@ public class ChatController {
             chatSessionService.beginTurn(auth.getName(), clusterId, request.sessionId(), request.message());
 
         String briefing = clusterProfileService.buildBriefing(clusterId);
-        String context = contextProvider.summarize(clusterId) + (briefing.isBlank() ? "" : "\n" + briefing);
+        String context = contextProvider.summarize(clusterId, recentUserText(turn.history(), request.message()))
+            + (briefing.isBlank() ? "" : "\n" + briefing);
         String reference = ragService.buildReferenceBlock(clusterId, request.message());
         String systemPrompt = SYSTEM_PROMPT.formatted(context, reference);
         List<Message> history = buildHistory(turn.history());
@@ -145,6 +146,16 @@ public class ChatController {
             .header(SESSION_ID_HEADER, turn.sessionId().toString())
             .header(MESSAGE_ID_HEADER, turn.assistantMessageId().toString())
             .body(body);
+    }
+
+    /** The question and the user's last few turns, so "delete it" still finds the pod named before. */
+    static String recentUserText(List<ChatMessage> history, String question) {
+        List<String> user = history.stream()
+            .filter(m -> ChatMessage.ROLE_USER.equalsIgnoreCase(m.getRole()) && m.getContent() != null)
+            .map(ChatMessage::getContent)
+            .toList();
+        List<String> recent = user.subList(Math.max(0, user.size() - 3), user.size());
+        return question + "\n" + String.join("\n", recent);
     }
 
     private List<Message> buildHistory(List<ChatMessage> history) {
